@@ -272,7 +272,7 @@
       `最小跳動 ${product.tick}｜每點 ${shortMoney(product.point)} ${product.currency}`;
     statusTag($('runStatus'), readOnly ? '唯讀' : isRunning ?
       (terminal ? '最後一根' : timer ? '播放中' : '已暫停') :
-      source && a?.ended ? '已結束' : '尚未抽取', isRunning && !readOnly);
+      source && a?.ended ? '已結束' : '尚未開始', isRunning && !readOnly);
     $('displayClock').textContent = current ? E.clock(barTime(current)) : '--:--';
     let timeLabel = current && a.ended ? `${source.day} · ${source.section}` : '台北時間';
     if (s.exchangeClock && current) {
@@ -301,7 +301,21 @@
     const prepared = isRunning && !position && !pending ? preparedPlan() : null;
     const plan = position?.atm || pending?.atm || prepared?.plan || s.atm;
     const priceUnit = stock ? '價差' : '點數';
-    $('atmShort').textContent = `ATM · ${plan.legs.length} ${unit} · ${plan.unit === 'points' ? priceUnit : product.currency}${plan.be && plan.legs.length > 1 ? ' · 保本' : ''}`;
+    $('atmShort').textContent = `${plan.auto ? '自動保護' : '手動保護'} · ${plan.legs.length} ${unit} · ${plan.unit === 'points' ? priceUnit : product.currency}${plan.be && plan.legs.length > 1 ? ' · 保本' : ''}${plan.auto ? ' · 自動' : ''}`;
+    const stopDistance = plan.legs?.[0]?.stop;
+    const targetDistance = plan.legs?.[0]?.target;
+    const distanceUnit = plan.unit === 'money' ? product.currency : (stock ? '元' : '點');
+    if (position) {
+      $('stopPreview').textContent = price(position.legs[0].stop, product);
+      $('targetPreview').textContent = price(position.legs[0].target, product);
+    } else {
+      $('stopPreview').textContent = Number.isFinite(stopDistance)
+        ? `${shortMoney(stopDistance)} ${distanceUnit}`
+        : '—';
+      $('targetPreview').textContent = Number.isFinite(targetDistance)
+        ? `${shortMoney(targetDistance)} ${distanceUnit}`
+        : '—';
+    }
     const messages = [];
     if (prepared?.median != null) messages.push(`振幅基準 ${shortMoney(prepared.median)} ${stock ? '元' : '點'}（歷史 ${prepared.sampleDays} 日 · 近期 ${prepared.recentSampleBars} 根）`);
     if (!terminal && prepared?.sampleDays === 0) messages.push('同時刻歷史樣本不足，使用原設定，這筆列入試用');
@@ -337,6 +351,22 @@
     const risk = !terminal && !position && !pending ? orderRisk(plan) : null;
     $('orderRisk').textContent = risk?.text ?? '';
     $('orderRisk').classList.toggle('risk-warning', Boolean(risk?.warning));
+    $('riskPreview').textContent = risk
+      ? `${shortMoney(risk.total ?? 0)} ${product.currency}`
+      : (position ? '持倉中' : '—');
+    const gate = $('orderGate');
+    if (!isRunning && !readOnly) {
+      gate.hidden = false;
+      gate.textContent = '請先按上方「開始練習」抽出一天行情，才能下單。';
+    } else if (isRunning && (position || pending)) {
+      gate.hidden = false;
+      gate.textContent = pending ? '委託等待下一根開盤成交中。' : '目前有持倉。要出場請按「手動平倉」，或等停損／停利自動出場。';
+    } else if (isRunning && terminal) {
+      gate.hidden = false;
+      gate.textContent = '已到最後一根，無法再開新單。請按「完成回合」。';
+    } else {
+      gate.hidden = true;
+    }
     renderCostPreview(prepared?.costs, symbol, product.currency);
     const quote = position || flatRecord;
     if (quote) {
@@ -460,7 +490,7 @@
       ctx.fillStyle = text;
       ctx.font = '13px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('抽取一天後顯示行情', (left + right) / 2, Math.round((top + volTop) / 2));
+      ctx.fillText('按「開始練習」後就會出現行情', (left + right) / 2, Math.round((top + volTop) / 2));
       ctx.textAlign = 'left';
     } else {
       const labelGap = Math.max(1, Math.ceil(56 / step));
@@ -713,14 +743,16 @@
     let text = `初始停損風險 · ${perLeg.map((amount, i) => `第 ${i + 1} ${unit} ${shortMoney(amount)}`).join(' ／ ')} · 合計 ${shortMoney(total)} ${currency}（費稅與滑價另計）`;
     if (required) text += ` · ${requiredLabel} ${shortMoney(required)} ${currency}`;
     const account = E.accountKey(product);
-    if (!capital[account]) return { text: text + ' · 尚未設定本金，無法檢查資金是否足夠', warning: '' };
+    if (!capital[account]) {
+      return { text: text + ' · 尚未設定本金，無法檢查資金是否足夠', warning: '', total };
+    }
     const balance = Performance.accountBalance(state.records, capital, account);
     text += ` · 帳戶餘額 ${shortMoney(balance)} ${currency} · 風險占餘額 ${balance > 0 ? percent(total / balance) : '—'}`;
     const warnings = [];
     if (total > balance) warnings.push('停損風險超過餘額');
     if (required && required > balance) warnings.push(`${requiredLabel}超過餘額`);
     const warning = warnings.join('、');
-    return { text: text + (warning ? ` · 警告：${warning}` : ''), warning };
+    return { text: text + (warning ? ` · 警告：${warning}` : ''), warning, total };
   }
 
   function costWarnings(estimate) {
@@ -1028,7 +1060,7 @@
         Execution.advance(a.position, row, ticks, current.limits);
         warning = liquidity(a.position, row, count - a.position.legs.filter(leg => !leg.exit).length, '盤中出場');
       } else E.settle(a.position, row);
-      if (commitTrade()) notice('ATM 已全數出場，練習紀錄已保存。' + warning);
+      if (commitTrade()) notice('保護線已全數出場，練習紀錄已保存。' + warning);
       else if (warning) notice(warning.trim());
     }
     if (stopAtOpen) { conclude(false); return; }
@@ -1214,7 +1246,7 @@
     }
     updateSettings({ ...settings(), atm, atmBook: { ...settings().atmBook, [symbol]: atm },
       marginBook: { ...settings().marginBook, [symbol]: Number($('marginPerContract').value) },
-      executionBook: { ...settings().executionBook, [symbol]: rules } }, '已儲存 ATM 與成交成本。');
+      executionBook: { ...settings().executionBook, [symbol]: rules } }, '已儲存 ATM 保護線與成交成本。');
   }
 
   function saveCapital(event) {
@@ -1296,7 +1328,7 @@
       card('進場方式分布', distributions(trades.map(r => r.method)), empty),
       card('進場時段 · 台北', hours, empty),
       card('理由關鍵詞 · 出手與觀望', distributions(formal.flatMap(tokens)).slice(0, 12)),
-      card('依 ATM 出場 · 逐筆', trades.length ? [
+      card('依保護線出場 · 逐筆', trades.length ? [
         [`全部依計畫 ${pct(planned)}`, planned],
         [`至少一${E.isStock(symbol) ? '張' : '口'}手動 ${pct(manual)}`, manual],
         [`其餘含收盤或未平 ${pct(trades.length - planned - manual)}`, trades.length - planned - manual],
@@ -1427,9 +1459,17 @@
     const { dayCount, repeatedCount, crossRepeatedCount, unknownCrossCount, warmupCount, unknownWarmupCount,
       firstDraw, firstDrawDayCount } = group.sampling;
     const versions = node('select');
+    const riskLabel = (version) => ({
+      'stage2-2': '期貨預設保護',
+      'stage2-1': '期貨舊版保護',
+      'stage3-futures-cost': '期貨（含成本下限）',
+      'stage3-2': '台股預設保護',
+      'stage3-1': '台股舊版保護',
+      'stage3-stock-cost': '台股（含成本下限）',
+    }[version] || version);
     versions.append(new Option('自動選樣本最多的規則', ''), ...E.riskVersions
       .filter(version => E.stockRiskVersions.includes(version) === (accountKey === 'STOCK'))
-      .map(version => new Option(version, version)));
+      .map(version => new Option(riskLabel(version), version)));
     versions.value = performanceVersions[accountKey] ?? '';
     versions.addEventListener('change', () => {
       performanceVersions[accountKey] = versions.value;
@@ -1439,10 +1479,11 @@
     const value = node('strong', Number.isFinite(metrics.expectancy) ?
       reportValue(metrics.expectancy) + ' ' + currency : '—', 'expectancy-number');
     value.dataset.expense = String(metrics.expectancy < 0);
-    card.append(node('h3', E.accountLabels[accountKey]), labeled('統計停損規則', versions),
-      node('p', (group.version ? `使用 ${group.version}` : '尚無適用規則紀錄') +
+    card.append(node('h3', E.accountLabels[accountKey]), labeled('統計用的保護規則', versions),
+      node('p', (group.version ? `使用「${riskLabel(group.version)}」` : '尚無適用規則紀錄') +
         (group.otherRuleCount ? ` · 另有 ${group.otherRuleCount} 筆其他規則紀錄未計入` : ''), 'muted'),
-      node('p', '每筆淨期望值' + (group.missingFeeCount ? ` · ${group.missingFeeCount} 筆未含手續費` : ''), 'muted'), value,
+      node('p', '每筆淨期望值（平均每做一筆，長期下來會賺或賠多少）' +
+        (group.missingFeeCount ? ` · ${group.missingFeeCount} 筆未含手續費` : ''), 'muted'), value,
       node('p', '扣費稅前（已含滑價） ' + reportValue(gross.expectancy) + ' ' + currency +
         ' · 勝 ' + metrics.wins + '／敗 ' + metrics.losses + '／平 ' + metrics.flats),
       node('p', '樣本滑價成本 ' + reportValue(group.slippageCost) + ' ' + currency +
@@ -1790,4 +1831,25 @@
   methods();
   renderPractice();
   notice();
+
+  const guideKey = 'manual-futures-practice.guide.v1';
+  const guide = $('onboarding');
+  function openGuide() {
+    if (typeof guide.showModal === 'function') guide.showModal();
+    else guide.setAttribute('open', '');
+  }
+  function closeGuide(remember) {
+    if (remember && storage) {
+      try { storage.setItem(guideKey, '1'); } catch { /* ignore quota */ }
+    }
+    if (typeof guide.close === 'function') guide.close();
+    else guide.removeAttribute('open');
+  }
+  $('helpOpen').addEventListener('click', () => openGuide());
+  $('guideStart').addEventListener('click', () => closeGuide(true));
+  $('guideSkip').addEventListener('click', () => closeGuide(true));
+  let seenGuide = false;
+  try { seenGuide = Boolean(storage?.getItem(guideKey)); } catch { seenGuide = false; }
+  const isJsdom = /jsdom/i.test(navigator.userAgent || '');
+  if (!seenGuide && !readOnly && !isJsdom) openGuide();
 })();

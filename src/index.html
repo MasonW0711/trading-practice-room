@@ -2,56 +2,93 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>手單練習室</title>
 <style>/* STYLE */</style>
 </head>
 <body>
+<dialog id="onboarding" class="guide" aria-labelledby="guideTitle">
+  <form method="dialog" class="guide-card">
+    <p class="guide-kicker">三分鐘就上手</p>
+    <h2 id="guideTitle">怎麼練習一筆交易？</h2>
+    <ol class="guide-steps">
+      <li><strong>選商品</strong>，再按「開始練習」抽出一天歷史行情。</li>
+      <li>看圖，覺得有機會就填理由，按<strong>做多</strong>或<strong>做空</strong>。</li>
+      <li>停損／停利會自動幫忙出場；也可以按「手動平倉」自己出場。</li>
+    </ol>
+    <p class="guide-note">停損：價錢走到這裡就自動認賠出場，避免越賠越多。<br>停利：價錢走到這裡就自動獲利出場。</p>
+    <div class="guide-actions">
+      <button type="submit" value="ok" class="primary" id="guideStart">知道了，開始</button>
+      <button type="submit" value="skip" class="quiet" id="guideSkip">稍後再說</button>
+    </div>
+  </form>
+</dialog>
+
 <header class="top">
   <div class="brand">
     <div class="mark" aria-hidden="true"><i></i><i></i><i></i></div>
-    <div><h1>手單練習室</h1><span>歷史行情回放</span></div>
+    <div>
+      <h1>手單練習室</h1>
+      <span>用歷史行情練進出場，不會真的下單</span>
+    </div>
   </div>
-  <div class="goal"><progress id="progress" max="100" value="0" aria-label="目前商品出手進度"></progress><strong id="progressText">出手 0／100 · 觀望 0</strong></div>
-  <span class="disclaimer">非投顧、僅供參考</span>
+  <div class="goal">
+    <progress id="progress" max="100" value="0" aria-label="目前商品出手進度"></progress>
+    <strong id="progressText">出手 0／100 · 觀望 0</strong>
+  </div>
+  <div class="top-actions">
+    <button type="button" class="quiet" id="helpOpen">怎麼玩</button>
+    <span class="disclaimer">非投顧、僅供參考</span>
+  </div>
 </header>
+
 <main>
   <nav class="tabs" aria-label="主選單">
-    <button type="button" data-page="practice" aria-current="page">練習</button>
-    <button type="button" data-page="performance">績效報表</button>
-    <button type="button" data-page="review">一致性檢視</button>
-    <button type="button" data-page="settings">設定與資料</button>
+    <button type="button" data-page="practice" aria-current="page">開始練習</button>
+    <button type="button" data-page="performance">我的成績</button>
+    <button type="button" data-page="review">練習回顧</button>
+    <button type="button" data-page="settings">更多設定</button>
   </nav>
   <p id="notice" class="notice" role="status" hidden></p>
 
   <section id="practice" aria-label="練習">
     <div class="toolbar panel">
-      <div class="selects">
-        <label>市場<select id="market"><option value="futures">期貨</option><option value="stock">台股</option></select></label>
+      <div class="selects start-row">
+        <label>我要練什麼<select id="market"><option value="futures">期貨</option><option value="stock">台股</option></select></label>
         <label>商品<select id="symbol"></select></label>
-        <label>起始時間<select id="start" aria-controls="fixed">
+        <label>從哪個時間開始看<select id="start" aria-controls="fixed">
           <option value="us">美股開盤 · 09:30 ET</option>
           <option value="fixed">固定台北時間</option>
           <option value="day">台指期日盤 · 08:45</option>
           <option value="stock">台股開盤 · 09:00</option>
         </select></label>
         <label id="fixedWrap" hidden>台北時間<input id="fixed" type="time" value="21:30"></label>
-        <button type="button" class="primary draw" id="draw">隨機抽一天</button>
+        <button type="button" class="primary draw" id="draw">開始練習</button>
         <span class="muted" id="drawRemaining"></span>
       </div>
-      <div class="selects layout-tools">
-        <label>版面<select id="layout"><option value="side">左右雙圖</option><option value="stack">上下雙圖</option><option value="single">單圖</option></select></label>
-        <label>主圖<select id="periodA"></select></label>
-        <label id="periodBWrap">副圖<select id="periodB"></select></label>
-      </div>
+      <details class="advanced-tools">
+        <summary>圖表與版面（可選）</summary>
+        <div class="selects layout-tools">
+          <label>版面<select id="layout"><option value="side">左右雙圖</option><option value="stack">上下雙圖</option><option value="single">單圖</option></select></label>
+          <label>主圖週期<select id="periodA"></select></label>
+          <label id="periodBWrap">副圖週期<select id="periodB"></select></label>
+        </div>
+      </details>
     </div>
 
     <div class="workspace">
       <div class="market panel">
         <div class="market-head">
-          <div><div class="ticker"><strong id="ticker">NQ</strong><span id="productName"></span></div><p class="spec" id="contractSpec"></p></div>
-          <div class="clock"><span id="runStatus" class="status-tag">尚未抽取</span><strong id="displayClock">--:--</strong><small id="exchangeTime">台北時間</small></div>
+          <div>
+            <div class="ticker"><strong id="ticker">NQ</strong><span id="productName"></span></div>
+            <p class="spec" id="contractSpec"></p>
+          </div>
+          <div class="clock">
+            <span id="runStatus" class="status-tag">尚未開始</span>
+            <strong id="displayClock">--:--</strong>
+            <small id="exchangeTime">台北時間</small>
+          </div>
         </div>
         <div id="charts" class="charts" data-layout="side">
           <section class="chart-tile" id="chartABox" aria-label="主圖">
@@ -71,30 +108,57 @@
             <button type="button" id="pause"><span aria-hidden="true">Ⅱ</span> 暫停</button>
             <button type="button" id="next">下一根 <span aria-hidden="true">›</span></button>
           </div>
-          <label>根／秒<select id="speed"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="10">10</option><option value="30">30</option></select></label>
+          <label>播放速度（根／秒）<select id="speed"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="10">10</option><option value="30">30</option></select></label>
           <button type="button" id="finish" class="quiet">結束本回合</button>
         </div>
       </div>
+
       <aside class="panel order" aria-label="練習下單">
-        <div class="order-head"><h2>出手紀錄</h2><span id="orderState" class="status-tag">空手</span></div>
-        <div class="order-plan"><span id="atmShort">ATM</span><button type="button" class="quiet" data-page="settings">編輯 ATM</button></div>
-        <fieldset class="order-fields">
-          <legend>進場方式</legend>
-          <div class="method-buttons" id="methodButtons"></div>
-        </fieldset>
-        <label for="reason" class="reason-label">當下的理由</label>
-        <textarea id="reason" rows="3" maxlength="500" placeholder="寫下觸發條件、趨勢或觀望理由"></textarea>
+        <div class="order-head">
+          <div>
+            <h2>下單與出場</h2>
+            <p class="order-sub">先抽出一天行情，按鈕才會打開</p>
+          </div>
+          <span id="orderState" class="status-tag">空手</span>
+        </div>
+
+        <div class="protect-card" id="protectCard">
+          <div class="protect-head">
+            <h3>這筆的保護線</h3>
+            <button type="button" class="quiet" data-page="settings" id="editProtect">調整詳細設定</button>
+          </div>
+          <p id="atmShort" class="protect-summary">保護線</p>
+          <dl class="protect-prices" id="protectPrices">
+            <div><dt>停損</dt><dd id="stopPreview">—</dd></div>
+            <div><dt>停利</dt><dd id="targetPreview">—</dd></div>
+            <div class="risk-cell"><dt>可能虧多少</dt><dd id="riskPreview">—</dd></div>
+          </dl>
+          <p class="feynman">停損：虧到這裡就自動出場，避免越賠越多。<br>停利：賺到這裡就自動出場，把利潤鎖定。</p>
+        </div>
+
         <div id="costPreview"></div>
         <div class="order-actions">
           <button type="button" id="long" class="buy">做多</button>
           <button type="button" id="short" class="sell">做空</button>
-          <button type="button" id="observe">記錄觀望</button>
+          <button type="button" id="observe">先觀望，記下想法</button>
           <button type="button" id="flatten" hidden>手動平倉</button>
         </div>
+        <p id="orderGate" class="order-gate" hidden>請先按上方「開始練習」抽出一天行情，才能下單。</p>
         <div id="position"></div>
+
+        <details class="order-notes" open>
+          <summary>進場想法（選填）</summary>
+          <fieldset class="order-fields">
+            <legend>這次用什麼想法進場？</legend>
+            <div class="method-buttons" id="methodButtons"></div>
+          </fieldset>
+          <label for="reason" class="reason-label">當下為什麼這樣做？</label>
+          <textarea id="reason" rows="3" maxlength="500" placeholder="例如：價格站上均線後回檔，我想做多試試"></textarea>
+        </details>
+
         <p class="muted" id="planHint"></p>
         <p class="muted" id="orderRisk"></p>
-        <p class="rule">市價單等下一根開盤。海外同根順序不明時並列兩種假設。</p>
+        <p class="rule">市價單會等到下一根 K 棒開盤才成交。海外商品若同一根內先停損還是先停利說不清，會並列兩種假設。</p>
       </aside>
     </div>
     <div class="practice-foot"><span id="dataHint"></span><button class="quiet" type="button" data-page="settings">查看行情涵蓋與缺漏</button></div>
@@ -113,7 +177,8 @@
         <button type="submit">儲存顯示與進場方式</button>
       </form>
       <form id="atmForm" class="panel settings-card">
-        <h2>ATM 停損停利</h2>
+        <h2>停損／停利（保護線）</h2>
+        <p class="feynman">這裡決定你進場後，系統要在哪裡幫你自動認賠或獲利出場。可一次設多口（分批）。</p>
         <p id="atmProduct" class="muted"></p>
         <label><span id="atmUnitLabel">每口計算單位</span><select id="atmUnit"><option value="points">點數</option><option value="money">金額</option></select></label>
         <label class="check"><input type="checkbox" id="autoBE"><span id="autoBELabel">第 1 口停利後，其餘口移到保本</span></label>
@@ -127,11 +192,12 @@
         <label id="marginFutures">每口保證金（商品原幣，可留空）<input type="number" id="marginPerContract" min="0" max="100000000000" step="0.01"></label>
         <label class="check"><input type="checkbox" id="profitTouch">停利碰價即成交</label>
         <div id="legFields"></div>
-        <div class="row"><button type="button" id="addLeg">新增一口</button><button type="submit" class="primary">儲存 ATM</button></div>
+        <div class="row"><button type="button" id="addLeg">新增一口</button><button type="submit" class="primary">儲存保護線</button></div>
         <p class="muted">停損距離向下取整個跳動，停利距離向上取整個跳動。已進場的委託沿用進場當時的設定。</p>
       </form>
       <form id="capitalForm" class="panel settings-card wide">
-        <h2>期初本金</h2>
+        <h2>練習用本金</h2>
+        <p class="feynman">這不是真的錢，只是用來算「這筆風險占帳戶多少」。設好後，下單區會告訴你風險是否太大。</p>
         <div class="row">
           <label>台幣期貨帳戶（TWD）<input type="number" id="capitalTWD" min="0" max="100000000000" step="0.01" required></label>
           <label>美元期貨帳戶（USD）<input type="number" id="capitalUSD" min="0" max="100000000000" step="0.01" required></label>
@@ -154,7 +220,7 @@
       </section>
       <section class="panel settings-card wide">
         <h2>練習備份</h2>
-        <p class="muted">紀錄留在目前瀏覽器與檔案路徑。換電腦、改檔名或清除資料前請先匯出。備份含設定和已完成紀錄。</p>
+        <p class="muted">紀錄留在目前瀏覽器。換手機或清除資料前請先匯出。</p>
         <div class="row"><button type="button" id="jsonExport">匯出 JSON</button><button type="button" id="csvExport">匯出 CSV</button><button type="button" id="backupImport">匯入紀錄與設定</button></div>
         <input type="file" id="backupFile" accept=".json,.csv,application/json,text/csv" hidden>
       </section>
@@ -163,7 +229,10 @@
 
   <section id="performance" aria-label="績效報表" hidden>
     <div class="panel review-top">
-      <h2>績效報表</h2>
+      <div>
+        <h2>我的成績</h2>
+        <p class="feynman">期望值：平均每做一筆，長期下來大概會賺或賠多少。<br>MAE：持倉期間最多曾經虧到多少。MFE：持倉期間最多曾經賺到多少。</p>
+      </div>
       <div class="row">
         <label>市場<select id="performanceMarket"><option value="">全部市場</option><option value="futures">期貨</option><option value="stock">台股</option></select></label>
         <label>幣別<select id="performanceCurrency"><option value="">全部幣別</option><option value="TWD">TWD</option><option value="USD">USD</option></select></label>
@@ -202,7 +271,11 @@
 
   <section id="review" aria-label="一致性檢視" hidden>
     <div class="panel review-top">
-      <div><h2>一致性檢視</h2><p id="sample" class="muted"></p></div>
+      <div>
+        <h2>練習回顧</h2>
+        <p class="feynman">看看你常在什麼想法、什麼時段出手，以及結果好不好。這頁是回顧，不是下單。</p>
+        <p id="sample" class="muted"></p>
+      </div>
       <div class="row"><label>商品<select id="reviewSymbol"><option value="">全部商品</option></select></label><button type="button" id="quickExport">匯出紀錄 CSV</button></div>
     </div>
     <div id="reviewCards" class="review-grid"></div>

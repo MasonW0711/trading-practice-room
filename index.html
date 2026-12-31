@@ -2,239 +2,440 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>手單練習室</title>
 <style>:root {
-  color-scheme: dark;
-  --bg: #111714;
-  --panel: #1a221e;
-  --subtle: #151d18;
-  --border: #34423a;
-  --text: #e9f0e9;
-  --muted: #a7b8ac;
-  --accent: #cde894;
-  --up: #7fd9a7;
-  --down: #fb918a;
-  --sans: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
-  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  color-scheme: light;
+  --bg: #eef3f6;
+  --bg-accent: radial-gradient(1200px 500px at 10% -10%, #d7ebe6 0%, transparent 55%),
+    radial-gradient(900px 420px at 100% 0%, #e7edf8 0%, transparent 50%),
+    #eef3f6;
+  --panel: #ffffff;
+  --subtle: #f7fafb;
+  --border: #d5dee6;
+  --text: #162033;
+  --muted: #5b6b7c;
+  --accent: #0f766e;
+  --accent-soft: #d8f3ef;
+  --up: #047857;
+  --up-soft: #d1fae5;
+  --down: #b91c1c;
+  --down-soft: #fee2e2;
+  --warn: #92400e;
+  --warn-soft: #fef3c7;
+  --shadow: 0 10px 30px rgba(22, 32, 51, .08);
+  --sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Source Han Sans TC", sans-serif;
+  --mono: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", monospace;
+  --touch: 48px;
+  --radius: 16px;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
-button, input, select, textarea { font: inherit; }
-button, input, select, textarea, summary { border-radius: 7px; }
-button, input, select, textarea {
-  border: 1px solid var(--border); color: var(--text); background: #212c25; padding: 8px 11px;
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg-accent);
+  color: var(--text);
+  font: 16px/1.55 var(--sans);
 }
-button { cursor: pointer; font-weight: 650; }
-button:hover:not(:disabled) { background: #2d3b31; border-color: #6c8675; }
-button:disabled { cursor: default; opacity: .5; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; }
-textarea { width: 100%; resize: vertical; }
+button, input, select, textarea { font: inherit; }
+button, input, select, textarea, summary { border-radius: 12px; }
+button, input, select, textarea {
+  border: 1px solid var(--border);
+  color: var(--text);
+  background: #fff;
+  padding: 10px 14px;
+  min-height: var(--touch);
+}
+button { cursor: pointer; font-weight: 700; }
+button:hover:not(:disabled) { border-color: #9bb0c0; background: #f8fbfc; }
+button:disabled { cursor: not-allowed; opacity: .45; }
+:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
+input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px; }
+textarea { width: 100%; resize: vertical; min-height: 96px; }
 h1, h2, h3, p { margin: 0; }
-h1 { font-size: 23px; letter-spacing: .04em; line-height: 1.25; }
-h2 { font-size: 19px; }
-h3 { font-size: 15px; }
+h1 { font-size: clamp(1.35rem, 2.4vw, 1.75rem); letter-spacing: .02em; line-height: 1.2; }
+h2 { font-size: 1.25rem; }
+h3 { font-size: 1.05rem; }
+
 .top {
-  min-height: 77px; display: flex; align-items: center; justify-content: space-between; gap: 20px;
-  padding: 13px max(26px, calc((100% - 1550px) / 2)); border-bottom: 1px solid var(--border); background: #171f1a;
+  min-height: 84px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  padding: 14px max(16px, calc((100% - 1180px) / 2));
+  border-bottom: 1px solid var(--border);
+  background: rgba(255,255,255,.88);
+  backdrop-filter: blur(10px);
+  position: sticky; top: 0; z-index: 20;
 }
 .brand, .goal, .row, .selects, .transport, .transport-buttons, .order-head,
-.order-plan, .market-head, .review-top, .practice-foot { display: flex; align-items: center; gap: 12px; }
-.brand span, .goal span, .spec, .muted, .rule, .practice-foot { color: var(--muted); }
-#orderRisk.risk-warning { color: var(--down); }
+.order-plan, .market-head, .review-top, .practice-foot, .top-actions, .protect-head, .guide-actions {
+  display: flex; align-items: center; gap: 12px;
+}
+.brand { gap: 14px; }
+.brand span, .goal span, .spec, .muted, .rule, .practice-foot, .order-sub, .feynman, .guide-note { color: var(--muted); }
+#orderRisk.risk-warning { color: var(--down); font-weight: 600; }
 #costPreview:empty { display: none; }
-#costPreview { margin-top: 8px; font-size: 12px; }
+#costPreview {
+  margin-top: 10px; font-size: 15px; background: var(--subtle);
+  border: 1px solid var(--border); border-radius: 14px; padding: 12px;
+}
 #costPreview p { margin: 4px 0; }
-.cost-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.cost-side { padding: 5px; border: 1px solid var(--border); border-radius: 6px; overflow-wrap: anywhere; }
-.cost-side dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 4px; margin: 4px 0; }
-.cost-side dd { margin: 0; max-width: 8ch; text-align: right; font-variant-numeric: tabular-nums; }
+.cost-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cost-side { padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: #fff; overflow-wrap: anywhere; }
+.cost-side dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; margin: 6px 0; }
+.cost-side dd { margin: 0; max-width: 10ch; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
 .cost-side .risk-warning { color: var(--down); }
-.brand span, .goal span { font-size: 12px; }
+.brand span { font-size: 14px; }
 .mark {
-  display: flex; align-items: center; justify-content: center; gap: 4px; width: 43px; height: 43px;
-  background: var(--accent); border-radius: 10px; color: #253619; transform: rotate(-4deg);
+  display: flex; align-items: center; justify-content: center; gap: 4px; width: 46px; height: 46px;
+  background: linear-gradient(145deg, #14b8a6, #0f766e); border-radius: 14px; color: #ecfeff;
+  box-shadow: 0 8px 18px rgba(15, 118, 110, .28);
 }
 .mark i { height: 11px; width: 4px; background: currentColor; position: relative; border-radius: 1px; }
 .mark i:nth-child(2) { margin-top: -5px; height: 16px; }
 .mark i:nth-child(3) { margin-top: -14px; height: 9px; }
 .mark i::after { content: ""; width: 1px; height: calc(100% + 6px); left: 1.5px; top: -3px; background: currentColor; position: absolute; }
-.goal progress { width: 118px; height: 6px; border: 0; appearance: none; }
-progress::-webkit-progress-bar { background: #3a483e; border-radius: 6px; }
-progress::-webkit-progress-value { background: var(--accent); border-radius: 6px; }
-progress::-moz-progress-bar { background: var(--accent); border-radius: 6px; }
-.goal strong, .clock strong, .ticker strong, table, .chart-heading span, .legend { font-variant-numeric: tabular-nums; }
-.goal strong { font: 13px var(--mono); color: var(--accent); }
-.disclaimer { border: 1px solid #625539; color: #f1d091; padding: 5px 10px; border-radius: 5px; font-size: 12px; }
-main { max-width: 1602px; margin: auto; padding: 0 26px 24px; }
-.tabs { display: flex; gap: 22px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
-.tabs button { border: 0; border-radius: 0; border-bottom: 2px solid transparent; background: transparent; padding: 12px 3px 10px; color: var(--muted); }
-.tabs button[aria-current] { border-bottom-color: var(--accent); color: var(--accent); }
-.notice { padding: 10px 13px; border: 1px solid #536843; background: #263527; border-radius: 7px; margin-bottom: 12px; }
-.notice.bad { color: #ffd4cf; border-color: #99635b; background: #3b2825; }
-.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 11px; }
-.toolbar { display: flex; justify-content: space-between; gap: 12px; padding: 11px 13px; margin-bottom: 13px; }
+.goal progress { width: 130px; height: 8px; border: 0; appearance: none; }
+progress::-webkit-progress-bar { background: #dbe4ec; border-radius: 8px; }
+progress::-webkit-progress-value { background: var(--accent); border-radius: 8px; }
+progress::-moz-progress-bar { background: var(--accent); border-radius: 8px; }
+.goal strong, .clock strong, .ticker strong, table, .chart-heading span, .legend, .protect-prices dd {
+  font-variant-numeric: tabular-nums;
+}
+.goal strong { font: 600 14px var(--mono); color: var(--accent); }
+.disclaimer {
+  border: 1px solid #f0d7a0; color: var(--warn); background: var(--warn-soft);
+  padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+}
+main { max-width: 1240px; margin: auto; padding: 0 16px 96px; }
+.tabs {
+  display: flex; gap: 8px; margin: 16px 0; padding: 6px; border-radius: 16px;
+  background: rgba(255,255,255,.7); border: 1px solid var(--border); overflow-x: auto;
+}
+.tabs button {
+  border: 0; background: transparent; color: var(--muted); min-height: 44px;
+  padding: 10px 14px; white-space: nowrap; border-radius: 12px;
+}
+.tabs button[aria-current] { background: var(--accent-soft); color: var(--accent); }
+.notice {
+  padding: 12px 14px; border: 1px solid #a7f3d0; background: #ecfdf5;
+  border-radius: 14px; margin-bottom: 12px; font-size: 15px;
+}
+.notice.bad { color: #7f1d1d; border-color: #fecaca; background: #fef2f2; }
+.panel {
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.toolbar { display: grid; gap: 10px; padding: 14px; margin-bottom: 14px; }
 .selects { align-items: end; flex-wrap: wrap; }
-label { color: var(--muted); font-size: 12px; }
-label > select, label > input:not([type="checkbox"]) { display: block; width: 100%; margin-top: 3px; }
-select { min-height: 35px; }
-.primary { color: #192615; background: var(--accent); border-color: var(--accent); }
-.primary:hover:not(:disabled) { color: #192615; background: #e0f3bd; border-color: #e0f3bd; }
-.draw { min-height: 39px; }
-.workspace { display: grid; grid-template-columns: minmax(0, 1fr) 305px; gap: 13px; align-items: start; }
-.market { min-width: 0; }
-.market-head { justify-content: space-between; min-height: 78px; padding: 12px 16px; }
+.start-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+label { color: var(--muted); font-size: 14px; font-weight: 600; }
+label > select, label > input:not([type="checkbox"]) { display: block; width: 100%; margin-top: 4px; min-width: 9rem; }
+select { min-height: var(--touch); }
+.primary { color: #fff; background: var(--accent); border-color: var(--accent); }
+.primary:hover:not(:disabled) { color: #fff; background: #0d9488; border-color: #0d9488; }
+.draw { min-height: 52px; min-width: 8.5rem; font-size: 1.05rem; padding-inline: 18px; }
+.advanced-tools { border-top: 1px dashed var(--border); padding-top: 8px; }
+.advanced-tools summary {
+  cursor: pointer; color: var(--muted); font-weight: 600; min-height: 40px;
+  display: flex; align-items: center;
+}
+.layout-tools { margin-top: 8px; }
+
+.workspace {
+  display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(300px, 360px);
+  gap: 14px; align-items: start;
+}
+.market { min-width: 0; overflow: hidden; }
+.market-head { justify-content: space-between; min-height: 78px; padding: 14px 16px; }
 .ticker { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
-.ticker strong { font: 700 26px var(--mono); }
-.ticker span { color: var(--text); font-weight: 600; }
-.spec { font-size: 12px; margin-top: 3px; }
+.ticker strong { font: 700 1.7rem var(--mono); }
+.ticker span { color: var(--text); font-weight: 700; }
+.spec { font-size: 14px; margin-top: 4px; }
 .clock { display: grid; grid-template-columns: auto auto; align-items: center; gap: 2px 9px; text-align: right; }
-.clock strong { color: var(--accent); font: 700 25px var(--mono); }
+.clock strong { color: var(--accent); font: 700 1.55rem var(--mono); }
 .clock small { grid-column: 1 / -1; color: var(--muted); }
-.status-tag { border: 1px solid #415447; border-radius: 5px; padding: 2px 6px; color: var(--muted); font-size: 11px; white-space: nowrap; }
-.status-tag.active { color: var(--accent); border-color: #769654; }
+.status-tag {
+  border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px;
+  color: var(--muted); font-size: 13px; font-weight: 700; white-space: nowrap; background: var(--subtle);
+}
+.status-tag.active { color: var(--accent); border-color: #99f6e4; background: var(--accent-soft); }
 .charts { display: grid; gap: 1px; background: var(--border); border-block: 1px solid var(--border); }
 .charts[data-layout="side"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.chart-tile { background: var(--subtle); min-width: 0; padding: 9px 9px 3px; }
+.chart-tile { background: var(--subtle); min-width: 0; padding: 10px 10px 4px; }
 .chart-heading { padding-inline: 4px; display: flex; justify-content: space-between; gap: 6px; align-items: center; }
-.chart-heading strong { font-size: 13px; }
-.chart-heading span { color: var(--muted); font: 12px var(--mono); text-align: right; }
-.legend { min-height: 25px; display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; padding-inline: 4px; font: 11px var(--mono); }
-canvas { width: 100%; height: clamp(300px, 48vh, 560px); display: block; }
-.charts[data-layout="stack"] canvas { height: clamp(205px, 28vh, 350px); }
+.chart-heading strong { font-size: 14px; }
+.chart-heading span { color: var(--muted); font: 13px var(--mono); text-align: right; }
+.legend {
+  min-height: 28px; display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center;
+  padding-inline: 4px; font: 13px var(--mono);
+}
+canvas { width: 100%; height: clamp(260px, 42vh, 480px); display: block; background: #fff; border-radius: 8px; }
+.charts[data-layout="stack"] canvas { height: clamp(190px, 26vh, 320px); }
 .transport, .practice-foot { justify-content: space-between; flex-wrap: wrap; }
-.transport { padding: 11px 13px; }
-.transport label { display: flex; align-items: center; gap: 7px; }
-.transport label select { margin: 0; padding: 5px 7px; }
-.transport-buttons { gap: 6px; }
-.quiet { color: var(--muted); border-color: transparent; background: transparent; padding: 5px 7px; }
-.order { padding: 15px; }
-.order-head, .order-plan { justify-content: space-between; }
-.order-plan { border-bottom: 1px solid var(--border); padding: 4px 0 9px; margin-bottom: 12px; color: var(--muted); font-size: 12px; }
-.order-plan button { white-space: nowrap; }
+.transport { padding: 12px 14px; gap: 10px; }
+.transport label { display: flex; align-items: center; gap: 8px; }
+.transport label select { margin: 0; min-height: 44px; }
+.transport-buttons { gap: 8px; flex-wrap: wrap; }
+.transport-buttons button { min-width: 96px; }
+.quiet { color: var(--muted); border-color: transparent; background: transparent; min-height: 40px; }
+.quiet:hover:not(:disabled) { background: var(--subtle); }
+
+.order {
+  padding: 16px;
+  position: sticky; top: 96px;
+  max-height: calc(100vh - 112px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.order-head { justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+.order-sub { font-size: 14px; margin-top: 4px; }
+.protect-card {
+  border: 1px solid #99f6e4; background: linear-gradient(180deg, #f0fdfa, #fff);
+  border-radius: 14px; padding: 12px; margin-bottom: 14px;
+}
+.protect-head { justify-content: space-between; margin-bottom: 6px; }
+.protect-summary { font-size: 14px; color: var(--muted); margin-bottom: 8px; }
+.protect-prices {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 10px;
+}
+.protect-prices > div {
+  background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+}
+.protect-prices .risk-cell {
+  border-color: #fecaca; background: #fff7f7;
+}
+.protect-prices dt { font-size: 13px; color: var(--muted); margin: 0 0 4px; font-weight: 600; }
+.protect-prices dd { margin: 0; font-size: 1.05rem; font-weight: 800; overflow-wrap: anywhere; }
+#riskPreview { color: var(--down); }
+.feynman { font-size: 14px; line-height: 1.45; }
 .order-fields { padding: 0; border: 0; margin: 0 0 12px; }
-.order-fields legend { margin: 0 0 5px; color: var(--muted); font-size: 12px; }
-.method-buttons { display: flex; flex-wrap: wrap; gap: 5px; }
-.method-buttons button { padding: 6px 8px; overflow-wrap: anywhere; }
-.method-buttons button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: #2c3a26; }
-.reason-label { display: block; margin-bottom: 5px; }
-.order-actions { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.buy { color: #a5efbf; background: #233d31; border-color: #486d55; }
-.sell { color: #ffb5af; background: #402d2a; border-color: #775049; }
-#observe, #flatten { grid-column: 1 / -1; }
-#position { margin-top: 12px; font-size: 12px; }
+.order-fields legend { margin: 0 0 8px; color: var(--text); font-size: 15px; font-weight: 700; }
+.method-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.method-buttons button { min-height: 44px; padding: 10px 12px; overflow-wrap: anywhere; }
+.method-buttons button[aria-pressed="true"] {
+  border-color: var(--accent); color: var(--accent); background: var(--accent-soft);
+}
+.reason-label { display: block; margin-bottom: 6px; }
+.order-notes {
+  margin-top: 14px; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--subtle); padding: 4px 12px 12px;
+}
+.order-notes summary {
+  cursor: pointer; min-height: 44px; display: flex; align-items: center;
+  font-weight: 700; color: var(--muted);
+}
+.order-actions {
+  margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  position: sticky; bottom: 0; z-index: 2;
+  padding: 10px 0 4px; background: linear-gradient(180deg, rgba(255,255,255,0), #fff 24%);
+}
+.buy, .sell { min-height: 56px; font-size: 1.15rem; border-width: 2px; }
+.buy { color: #fff; background: var(--up); border-color: var(--up); }
+.buy:hover:not(:disabled) { color: #fff; background: #059669; border-color: #059669; }
+.sell { color: #fff; background: var(--down); border-color: var(--down); }
+.sell:hover:not(:disabled) { color: #fff; background: #dc2626; border-color: #dc2626; }
+#observe, #flatten { grid-column: 1 / -1; min-height: 48px; }
+.order-gate {
+  margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--warn-soft);
+  color: var(--warn); font-weight: 700; border: 1px solid #f0d7a0;
+}
+#position { margin-top: 14px; font-size: 15px; }
 #position:empty { margin-top: 0; }
-#position table { margin-top: 6px; }
-#position td, #position th { padding: 5px 4px; }
-.rule { border-top: 1px solid var(--border); font-size: 12px; margin-top: 13px; padding-top: 10px; }
-.practice-foot { padding: 9px 1px 0; font-size: 12px; }
-.settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
-.settings-card, .review-top, .review-detail, .review-card { padding: 16px; }
-.settings-card { display: grid; gap: 10px; align-content: start; }
-.settings-card > button { justify-self: start; }
+#position table { margin-top: 8px; }
+#position td, #position th { padding: 8px 6px; }
+.rule { border-top: 1px solid var(--border); font-size: 14px; margin-top: 14px; padding-top: 12px; }
+.practice-foot { padding: 12px 2px 0; font-size: 14px; }
+#planHint, #orderRisk { font-size: 14px; margin-top: 8px; overflow-wrap: anywhere; }
+
+.settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.settings-card, .review-top, .review-detail, .review-card { padding: 18px; }
+.settings-card { display: grid; gap: 12px; align-content: start; }
+.settings-card > button { justify-self: start; min-height: 44px; }
 .wide { grid-column: 1 / -1; }
-.check { display: flex; align-items: center; gap: 6px; }
+.check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .check input { flex-shrink: 0; }
-.row { flex-wrap: wrap; align-items: end; }
-.indicator-row, .leg-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; margin-bottom: 7px; }
+.row { flex-wrap: wrap; align-items: end; gap: 10px; }
+.indicator-row, .leg-row {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; margin-bottom: 8px;
+}
 .indicator-row select { min-width: 0; }
 .leg-row { grid-template-columns: auto 1fr 1fr auto; }
 .leg-row strong { align-self: center; }
 .leg-row input, .indicator-row input:not([type="checkbox"]) { min-width: 0; }
 table { width: 100%; border-collapse: collapse; }
-td, th { border-bottom: 1px solid var(--border); text-align: left; padding: 7px 8px; }
-th { color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
-td { overflow-wrap: anywhere; }
+td, th { border-bottom: 1px solid var(--border); text-align: left; padding: 10px 8px; }
+th { color: var(--muted); font-size: 13px; font-weight: 700; white-space: nowrap; }
+td { overflow-wrap: anywhere; font-size: 15px; }
 .overflow { overflow-x: auto; }
 .review-top { justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.review-grid { margin-block: 13px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
+.review-grid { margin-block: 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .review-card h3, .review-detail h3 { margin-bottom: 8px; }
 .review-card ul { margin: 6px 0 0; padding: 0; list-style: none; }
-.review-card li { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; margin-block: 7px; }
+.review-card li { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; margin-block: 8px; }
 .review-card li span { overflow-wrap: anywhere; }
-.review-card li i { grid-column: 1 / -1; height: 3px; border-radius: 4px; background: #97c272; max-width: 100%; }
-.review-detail { margin-top: 13px; }
-.review-detail summary { cursor: pointer; }
+.review-card li i { grid-column: 1 / -1; height: 4px; border-radius: 4px; background: #5eead4; max-width: 100%; }
+.review-detail { margin-top: 14px; }
+.review-detail summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; }
 #pnl { margin-top: 8px; color: var(--muted); }
 #records td:nth-child(4) { min-width: 160px; }
 code { font-family: var(--mono); overflow-wrap: anywhere; }
-@media (max-width: 1050px) {
-  .workspace { grid-template-columns: minmax(0, 1fr) 250px; }
-  .order, .settings-card { padding: 12px; }
-  .toolbar { flex-wrap: wrap; }
+
+.performance-accounts {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: 12px; margin-top: 12px;
 }
-@media (max-width: 790px) {
-  main { padding-inline: 12px; }
-  .top { padding-inline: 12px; gap: 8px; flex-wrap: wrap; }
-  .goal { order: 3; width: 100%; }
-  .workspace, .settings-grid, .review-grid { grid-template-columns: minmax(0, 1fr); }
-  .charts[data-layout="side"] { grid-template-columns: minmax(0, 1fr); }
-  canvas, .charts[data-layout="stack"] canvas { height: 225px; }
-  .transport { gap: 5px; }
-  .transport button { padding: 6px; }
-  .chart-heading span { font-size: 10px; }
-  .market-head { padding-inline: 9px; }
-}
-.performance-accounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 12px; margin-top: 12px; }
-.performance-account { min-width: 0; padding: 15px; display: grid; gap: 5px; }
-.expectancy-number { font: 700 clamp(26px, 6vw, 39px)/1.18 var(--mono); color: var(--accent); }
+.performance-account { min-width: 0; padding: 16px; display: grid; gap: 6px; }
+.expectancy-number { font: 800 clamp(1.6rem, 5vw, 2.4rem)/1.18 var(--mono); color: var(--up); }
 .expectancy-number[data-expense="true"] { color: var(--down); }
-.equity-curve { display: block; width: 100%; height: 105px; border: 1px solid var(--border); border-radius: 6px; background: var(--subtle); }
+.equity-curve {
+  display: block; width: 100%; height: 110px; border: 1px solid var(--border);
+  border-radius: 10px; background: var(--subtle);
+}
 .report-table { white-space: normal; }
 .report-table th, .report-table td { vertical-align: top; }
 .report-table td:last-child { min-width: 12ch; }
-.report-leg { border-top: 1px solid var(--border); padding-top: 5px; margin-top: 6px; }
+.report-leg { border-top: 1px solid var(--border); padding-top: 6px; margin-top: 8px; }
 .report-leg p { margin-top: 2px; }
+
+.guide {
+  border: 0; padding: 0; background: transparent; max-width: min(92vw, 460px);
+}
+.guide::backdrop { background: rgba(15, 23, 42, .45); }
+.guide-card {
+  background: #fff; border-radius: 20px; padding: 22px; box-shadow: var(--shadow);
+  border: 1px solid var(--border); display: grid; gap: 12px;
+}
+.guide-kicker { color: var(--accent); font-weight: 800; font-size: 14px; letter-spacing: .04em; }
+.guide-steps { margin: 0; padding-left: 1.2rem; display: grid; gap: 10px; font-size: 16px; }
+.guide-actions { justify-content: stretch; }
+.guide-actions .primary, .guide-actions .quiet { flex: 1; min-height: 48px; }
+
+@media (max-width: 1050px) {
+  .workspace { grid-template-columns: minmax(0, 1fr) minmax(280px, 320px); }
+  .order { top: 88px; max-height: calc(100vh - 100px); }
+}
+@media (max-width: 860px) {
+  body { font-size: 16px; }
+  main { padding-inline: 12px; padding-bottom: 72px; }
+  .top { padding-inline: 12px; position: static; }
+  .workspace, .settings-grid, .review-grid { grid-template-columns: minmax(0, 1fr); }
+  .order {
+    position: relative; top: auto; max-height: none; overflow: visible;
+    order: 2;
+  }
+  .market { order: 1; }
+  .charts[data-layout="side"] { grid-template-columns: minmax(0, 1fr); }
+  canvas, .charts[data-layout="stack"] canvas { height: 240px; }
+  .protect-prices { grid-template-columns: 1fr 1fr; }
+  .protect-prices .risk-cell { grid-column: 1 / -1; }
+  .order-actions {
+    position: static; z-index: auto;
+    padding: 12px; margin: 4px 0 0; border-radius: 16px;
+    background: #fff; border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+  }
+  .buy, .sell { min-height: 56px; font-size: 1.2rem; }
+  .transport { gap: 8px; }
+  .transport button { min-height: 44px; }
+  .start-row label { flex: 1 1 calc(50% - 10px); }
+  .draw { width: 100%; }
+  .feynman { font-size: 15px; }
+  .protect-prices dd { font-size: 1.15rem; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .order { max-height: none; }
+  .order-actions { position: static; }
+  canvas, .charts[data-layout="stack"] canvas { height: 180px; }
+  .protect-prices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .protect-prices .risk-cell { grid-column: auto; }
+}
 </style>
 </head>
 <body>
+<dialog id="onboarding" class="guide" aria-labelledby="guideTitle">
+  <form method="dialog" class="guide-card">
+    <p class="guide-kicker">三分鐘就上手</p>
+    <h2 id="guideTitle">怎麼練習一筆交易？</h2>
+    <ol class="guide-steps">
+      <li><strong>選商品</strong>，再按「開始練習」抽出一天歷史行情。</li>
+      <li>看圖，覺得有機會就填理由，按<strong>做多</strong>或<strong>做空</strong>。</li>
+      <li>停損／停利會自動幫忙出場；也可以按「手動平倉」自己出場。</li>
+    </ol>
+    <p class="guide-note">停損：價錢走到這裡就自動認賠出場，避免越賠越多。<br>停利：價錢走到這裡就自動獲利出場。</p>
+    <div class="guide-actions">
+      <button type="submit" value="ok" class="primary" id="guideStart">知道了，開始</button>
+      <button type="submit" value="skip" class="quiet" id="guideSkip">稍後再說</button>
+    </div>
+  </form>
+</dialog>
+
 <header class="top">
   <div class="brand">
     <div class="mark" aria-hidden="true"><i></i><i></i><i></i></div>
-    <div><h1>手單練習室</h1><span>歷史行情回放</span></div>
+    <div>
+      <h1>手單練習室</h1>
+      <span>用歷史行情練進出場，不會真的下單</span>
+    </div>
   </div>
-  <div class="goal"><progress id="progress" max="100" value="0" aria-label="目前商品出手進度"></progress><strong id="progressText">出手 0／100 · 觀望 0</strong></div>
-  <span class="disclaimer">非投顧、僅供參考</span>
+  <div class="goal">
+    <progress id="progress" max="100" value="0" aria-label="目前商品出手進度"></progress>
+    <strong id="progressText">出手 0／100 · 觀望 0</strong>
+  </div>
+  <div class="top-actions">
+    <button type="button" class="quiet" id="helpOpen">怎麼玩</button>
+    <span class="disclaimer">非投顧、僅供參考</span>
+  </div>
 </header>
+
 <main>
   <nav class="tabs" aria-label="主選單">
-    <button type="button" data-page="practice" aria-current="page">練習</button>
-    <button type="button" data-page="performance">績效報表</button>
-    <button type="button" data-page="review">一致性檢視</button>
-    <button type="button" data-page="settings">設定與資料</button>
+    <button type="button" data-page="practice" aria-current="page">開始練習</button>
+    <button type="button" data-page="performance">我的成績</button>
+    <button type="button" data-page="review">練習回顧</button>
+    <button type="button" data-page="settings">更多設定</button>
   </nav>
   <p id="notice" class="notice" role="status" hidden></p>
 
   <section id="practice" aria-label="練習">
     <div class="toolbar panel">
-      <div class="selects">
-        <label>市場<select id="market"><option value="futures">期貨</option><option value="stock">台股</option></select></label>
+      <div class="selects start-row">
+        <label>我要練什麼<select id="market"><option value="futures">期貨</option><option value="stock">台股</option></select></label>
         <label>商品<select id="symbol"></select></label>
-        <label>起始時間<select id="start" aria-controls="fixed">
+        <label>從哪個時間開始看<select id="start" aria-controls="fixed">
           <option value="us">美股開盤 · 09:30 ET</option>
           <option value="fixed">固定台北時間</option>
           <option value="day">台指期日盤 · 08:45</option>
           <option value="stock">台股開盤 · 09:00</option>
         </select></label>
         <label id="fixedWrap" hidden>台北時間<input id="fixed" type="time" value="21:30"></label>
-        <button type="button" class="primary draw" id="draw">隨機抽一天</button>
+        <button type="button" class="primary draw" id="draw">開始練習</button>
         <span class="muted" id="drawRemaining"></span>
       </div>
-      <div class="selects layout-tools">
-        <label>版面<select id="layout"><option value="side">左右雙圖</option><option value="stack">上下雙圖</option><option value="single">單圖</option></select></label>
-        <label>主圖<select id="periodA"></select></label>
-        <label id="periodBWrap">副圖<select id="periodB"></select></label>
-      </div>
+      <details class="advanced-tools">
+        <summary>圖表與版面（可選）</summary>
+        <div class="selects layout-tools">
+          <label>版面<select id="layout"><option value="side">左右雙圖</option><option value="stack">上下雙圖</option><option value="single">單圖</option></select></label>
+          <label>主圖週期<select id="periodA"></select></label>
+          <label id="periodBWrap">副圖週期<select id="periodB"></select></label>
+        </div>
+      </details>
     </div>
 
     <div class="workspace">
       <div class="market panel">
         <div class="market-head">
-          <div><div class="ticker"><strong id="ticker">NQ</strong><span id="productName"></span></div><p class="spec" id="contractSpec"></p></div>
-          <div class="clock"><span id="runStatus" class="status-tag">尚未抽取</span><strong id="displayClock">--:--</strong><small id="exchangeTime">台北時間</small></div>
+          <div>
+            <div class="ticker"><strong id="ticker">NQ</strong><span id="productName"></span></div>
+            <p class="spec" id="contractSpec"></p>
+          </div>
+          <div class="clock">
+            <span id="runStatus" class="status-tag">尚未開始</span>
+            <strong id="displayClock">--:--</strong>
+            <small id="exchangeTime">台北時間</small>
+          </div>
         </div>
         <div id="charts" class="charts" data-layout="side">
           <section class="chart-tile" id="chartABox" aria-label="主圖">
@@ -254,30 +455,57 @@ code { font-family: var(--mono); overflow-wrap: anywhere; }
             <button type="button" id="pause"><span aria-hidden="true">Ⅱ</span> 暫停</button>
             <button type="button" id="next">下一根 <span aria-hidden="true">›</span></button>
           </div>
-          <label>根／秒<select id="speed"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="10">10</option><option value="30">30</option></select></label>
+          <label>播放速度（根／秒）<select id="speed"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="10">10</option><option value="30">30</option></select></label>
           <button type="button" id="finish" class="quiet">結束本回合</button>
         </div>
       </div>
+
       <aside class="panel order" aria-label="練習下單">
-        <div class="order-head"><h2>出手紀錄</h2><span id="orderState" class="status-tag">空手</span></div>
-        <div class="order-plan"><span id="atmShort">ATM</span><button type="button" class="quiet" data-page="settings">編輯 ATM</button></div>
-        <fieldset class="order-fields">
-          <legend>進場方式</legend>
-          <div class="method-buttons" id="methodButtons"></div>
-        </fieldset>
-        <label for="reason" class="reason-label">當下的理由</label>
-        <textarea id="reason" rows="3" maxlength="500" placeholder="寫下觸發條件、趨勢或觀望理由"></textarea>
+        <div class="order-head">
+          <div>
+            <h2>下單與出場</h2>
+            <p class="order-sub">先抽出一天行情，按鈕才會打開</p>
+          </div>
+          <span id="orderState" class="status-tag">空手</span>
+        </div>
+
+        <div class="protect-card" id="protectCard">
+          <div class="protect-head">
+            <h3>這筆的保護線</h3>
+            <button type="button" class="quiet" data-page="settings" id="editProtect">調整詳細設定</button>
+          </div>
+          <p id="atmShort" class="protect-summary">保護線</p>
+          <dl class="protect-prices" id="protectPrices">
+            <div><dt>停損</dt><dd id="stopPreview">—</dd></div>
+            <div><dt>停利</dt><dd id="targetPreview">—</dd></div>
+            <div class="risk-cell"><dt>可能虧多少</dt><dd id="riskPreview">—</dd></div>
+          </dl>
+          <p class="feynman">停損：虧到這裡就自動出場，避免越賠越多。<br>停利：賺到這裡就自動出場，把利潤鎖定。</p>
+        </div>
+
         <div id="costPreview"></div>
         <div class="order-actions">
           <button type="button" id="long" class="buy">做多</button>
           <button type="button" id="short" class="sell">做空</button>
-          <button type="button" id="observe">記錄觀望</button>
+          <button type="button" id="observe">先觀望，記下想法</button>
           <button type="button" id="flatten" hidden>手動平倉</button>
         </div>
+        <p id="orderGate" class="order-gate" hidden>請先按上方「開始練習」抽出一天行情，才能下單。</p>
         <div id="position"></div>
+
+        <details class="order-notes" open>
+          <summary>進場想法（選填）</summary>
+          <fieldset class="order-fields">
+            <legend>這次用什麼想法進場？</legend>
+            <div class="method-buttons" id="methodButtons"></div>
+          </fieldset>
+          <label for="reason" class="reason-label">當下為什麼這樣做？</label>
+          <textarea id="reason" rows="3" maxlength="500" placeholder="例如：價格站上均線後回檔，我想做多試試"></textarea>
+        </details>
+
         <p class="muted" id="planHint"></p>
         <p class="muted" id="orderRisk"></p>
-        <p class="rule">市價單等下一根開盤。海外同根順序不明時並列兩種假設。</p>
+        <p class="rule">市價單會等到下一根 K 棒開盤才成交。海外商品若同一根內先停損還是先停利說不清，會並列兩種假設。</p>
       </aside>
     </div>
     <div class="practice-foot"><span id="dataHint"></span><button class="quiet" type="button" data-page="settings">查看行情涵蓋與缺漏</button></div>
@@ -296,7 +524,8 @@ code { font-family: var(--mono); overflow-wrap: anywhere; }
         <button type="submit">儲存顯示與進場方式</button>
       </form>
       <form id="atmForm" class="panel settings-card">
-        <h2>ATM 停損停利</h2>
+        <h2>停損／停利（保護線）</h2>
+        <p class="feynman">這裡決定你進場後，系統要在哪裡幫你自動認賠或獲利出場。可一次設多口（分批）。</p>
         <p id="atmProduct" class="muted"></p>
         <label><span id="atmUnitLabel">每口計算單位</span><select id="atmUnit"><option value="points">點數</option><option value="money">金額</option></select></label>
         <label class="check"><input type="checkbox" id="autoBE"><span id="autoBELabel">第 1 口停利後，其餘口移到保本</span></label>
@@ -310,11 +539,12 @@ code { font-family: var(--mono); overflow-wrap: anywhere; }
         <label id="marginFutures">每口保證金（商品原幣，可留空）<input type="number" id="marginPerContract" min="0" max="100000000000" step="0.01"></label>
         <label class="check"><input type="checkbox" id="profitTouch">停利碰價即成交</label>
         <div id="legFields"></div>
-        <div class="row"><button type="button" id="addLeg">新增一口</button><button type="submit" class="primary">儲存 ATM</button></div>
+        <div class="row"><button type="button" id="addLeg">新增一口</button><button type="submit" class="primary">儲存保護線</button></div>
         <p class="muted">停損距離向下取整個跳動，停利距離向上取整個跳動。已進場的委託沿用進場當時的設定。</p>
       </form>
       <form id="capitalForm" class="panel settings-card wide">
-        <h2>期初本金</h2>
+        <h2>練習用本金</h2>
+        <p class="feynman">這不是真的錢，只是用來算「這筆風險占帳戶多少」。設好後，下單區會告訴你風險是否太大。</p>
         <div class="row">
           <label>台幣期貨帳戶（TWD）<input type="number" id="capitalTWD" min="0" max="100000000000" step="0.01" required></label>
           <label>美元期貨帳戶（USD）<input type="number" id="capitalUSD" min="0" max="100000000000" step="0.01" required></label>
@@ -337,7 +567,7 @@ code { font-family: var(--mono); overflow-wrap: anywhere; }
       </section>
       <section class="panel settings-card wide">
         <h2>練習備份</h2>
-        <p class="muted">紀錄留在目前瀏覽器與檔案路徑。換電腦、改檔名或清除資料前請先匯出。備份含設定和已完成紀錄。</p>
+        <p class="muted">紀錄留在目前瀏覽器。換手機或清除資料前請先匯出。</p>
         <div class="row"><button type="button" id="jsonExport">匯出 JSON</button><button type="button" id="csvExport">匯出 CSV</button><button type="button" id="backupImport">匯入紀錄與設定</button></div>
         <input type="file" id="backupFile" accept=".json,.csv,application/json,text/csv" hidden>
       </section>
@@ -346,7 +576,10 @@ code { font-family: var(--mono); overflow-wrap: anywhere; }
 
   <section id="performance" aria-label="績效報表" hidden>
     <div class="panel review-top">
-      <h2>績效報表</h2>
+      <div>
+        <h2>我的成績</h2>
+        <p class="feynman">期望值：平均每做一筆，長期下來大概會賺或賠多少。<br>MAE：持倉期間最多曾經虧到多少。MFE：持倉期間最多曾經賺到多少。</p>
+      </div>
       <div class="row">
         <label>市場<select id="performanceMarket"><option value="">全部市場</option><option value="futures">期貨</option><option value="stock">台股</option></select></label>
         <label>幣別<select id="performanceCurrency"><option value="">全部幣別</option><option value="TWD">TWD</option><option value="USD">USD</option></select></label>
@@ -385,7 +618,11 @@ code { font-family: var(--mono); overflow-wrap: anywhere; }
 
   <section id="review" aria-label="一致性檢視" hidden>
     <div class="panel review-top">
-      <div><h2>一致性檢視</h2><p id="sample" class="muted"></p></div>
+      <div>
+        <h2>練習回顧</h2>
+        <p class="feynman">看看你常在什麼想法、什麼時段出手，以及結果好不好。這頁是回顧，不是下單。</p>
+        <p id="sample" class="muted"></p>
+      </div>
       <div class="row"><label>商品<select id="reviewSymbol"><option value="">全部商品</option></select></label><button type="button" id="quickExport">匯出紀錄 CSV</button></div>
     </div>
     <div id="reviewCards" class="review-grid"></div>
@@ -2652,7 +2889,7 @@ if (typeof module !== 'undefined') module.exports = Performance;
       `最小跳動 ${product.tick}｜每點 ${shortMoney(product.point)} ${product.currency}`;
     statusTag($('runStatus'), readOnly ? '唯讀' : isRunning ?
       (terminal ? '最後一根' : timer ? '播放中' : '已暫停') :
-      source && a?.ended ? '已結束' : '尚未抽取', isRunning && !readOnly);
+      source && a?.ended ? '已結束' : '尚未開始', isRunning && !readOnly);
     $('displayClock').textContent = current ? E.clock(barTime(current)) : '--:--';
     let timeLabel = current && a.ended ? `${source.day} · ${source.section}` : '台北時間';
     if (s.exchangeClock && current) {
@@ -2681,7 +2918,21 @@ if (typeof module !== 'undefined') module.exports = Performance;
     const prepared = isRunning && !position && !pending ? preparedPlan() : null;
     const plan = position?.atm || pending?.atm || prepared?.plan || s.atm;
     const priceUnit = stock ? '價差' : '點數';
-    $('atmShort').textContent = `ATM · ${plan.legs.length} ${unit} · ${plan.unit === 'points' ? priceUnit : product.currency}${plan.be && plan.legs.length > 1 ? ' · 保本' : ''}`;
+    $('atmShort').textContent = `${plan.auto ? '自動保護' : '手動保護'} · ${plan.legs.length} ${unit} · ${plan.unit === 'points' ? priceUnit : product.currency}${plan.be && plan.legs.length > 1 ? ' · 保本' : ''}${plan.auto ? ' · 自動' : ''}`;
+    const stopDistance = plan.legs?.[0]?.stop;
+    const targetDistance = plan.legs?.[0]?.target;
+    const distanceUnit = plan.unit === 'money' ? product.currency : (stock ? '元' : '點');
+    if (position) {
+      $('stopPreview').textContent = price(position.legs[0].stop, product);
+      $('targetPreview').textContent = price(position.legs[0].target, product);
+    } else {
+      $('stopPreview').textContent = Number.isFinite(stopDistance)
+        ? `${shortMoney(stopDistance)} ${distanceUnit}`
+        : '—';
+      $('targetPreview').textContent = Number.isFinite(targetDistance)
+        ? `${shortMoney(targetDistance)} ${distanceUnit}`
+        : '—';
+    }
     const messages = [];
     if (prepared?.median != null) messages.push(`振幅基準 ${shortMoney(prepared.median)} ${stock ? '元' : '點'}（歷史 ${prepared.sampleDays} 日 · 近期 ${prepared.recentSampleBars} 根）`);
     if (!terminal && prepared?.sampleDays === 0) messages.push('同時刻歷史樣本不足，使用原設定，這筆列入試用');
@@ -2717,6 +2968,22 @@ if (typeof module !== 'undefined') module.exports = Performance;
     const risk = !terminal && !position && !pending ? orderRisk(plan) : null;
     $('orderRisk').textContent = risk?.text ?? '';
     $('orderRisk').classList.toggle('risk-warning', Boolean(risk?.warning));
+    $('riskPreview').textContent = risk
+      ? `${shortMoney(risk.total ?? 0)} ${product.currency}`
+      : (position ? '持倉中' : '—');
+    const gate = $('orderGate');
+    if (!isRunning && !readOnly) {
+      gate.hidden = false;
+      gate.textContent = '請先按上方「開始練習」抽出一天行情，才能下單。';
+    } else if (isRunning && (position || pending)) {
+      gate.hidden = false;
+      gate.textContent = pending ? '委託等待下一根開盤成交中。' : '目前有持倉。要出場請按「手動平倉」，或等停損／停利自動出場。';
+    } else if (isRunning && terminal) {
+      gate.hidden = false;
+      gate.textContent = '已到最後一根，無法再開新單。請按「完成回合」。';
+    } else {
+      gate.hidden = true;
+    }
     renderCostPreview(prepared?.costs, symbol, product.currency);
     const quote = position || flatRecord;
     if (quote) {
@@ -2840,7 +3107,7 @@ if (typeof module !== 'undefined') module.exports = Performance;
       ctx.fillStyle = text;
       ctx.font = '13px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('抽取一天後顯示行情', (left + right) / 2, Math.round((top + volTop) / 2));
+      ctx.fillText('按「開始練習」後就會出現行情', (left + right) / 2, Math.round((top + volTop) / 2));
       ctx.textAlign = 'left';
     } else {
       const labelGap = Math.max(1, Math.ceil(56 / step));
@@ -3093,14 +3360,16 @@ if (typeof module !== 'undefined') module.exports = Performance;
     let text = `初始停損風險 · ${perLeg.map((amount, i) => `第 ${i + 1} ${unit} ${shortMoney(amount)}`).join(' ／ ')} · 合計 ${shortMoney(total)} ${currency}（費稅與滑價另計）`;
     if (required) text += ` · ${requiredLabel} ${shortMoney(required)} ${currency}`;
     const account = E.accountKey(product);
-    if (!capital[account]) return { text: text + ' · 尚未設定本金，無法檢查資金是否足夠', warning: '' };
+    if (!capital[account]) {
+      return { text: text + ' · 尚未設定本金，無法檢查資金是否足夠', warning: '', total };
+    }
     const balance = Performance.accountBalance(state.records, capital, account);
     text += ` · 帳戶餘額 ${shortMoney(balance)} ${currency} · 風險占餘額 ${balance > 0 ? percent(total / balance) : '—'}`;
     const warnings = [];
     if (total > balance) warnings.push('停損風險超過餘額');
     if (required && required > balance) warnings.push(`${requiredLabel}超過餘額`);
     const warning = warnings.join('、');
-    return { text: text + (warning ? ` · 警告：${warning}` : ''), warning };
+    return { text: text + (warning ? ` · 警告：${warning}` : ''), warning, total };
   }
 
   function costWarnings(estimate) {
@@ -3408,7 +3677,7 @@ if (typeof module !== 'undefined') module.exports = Performance;
         Execution.advance(a.position, row, ticks, current.limits);
         warning = liquidity(a.position, row, count - a.position.legs.filter(leg => !leg.exit).length, '盤中出場');
       } else E.settle(a.position, row);
-      if (commitTrade()) notice('ATM 已全數出場，練習紀錄已保存。' + warning);
+      if (commitTrade()) notice('保護線已全數出場，練習紀錄已保存。' + warning);
       else if (warning) notice(warning.trim());
     }
     if (stopAtOpen) { conclude(false); return; }
@@ -3594,7 +3863,7 @@ if (typeof module !== 'undefined') module.exports = Performance;
     }
     updateSettings({ ...settings(), atm, atmBook: { ...settings().atmBook, [symbol]: atm },
       marginBook: { ...settings().marginBook, [symbol]: Number($('marginPerContract').value) },
-      executionBook: { ...settings().executionBook, [symbol]: rules } }, '已儲存 ATM 與成交成本。');
+      executionBook: { ...settings().executionBook, [symbol]: rules } }, '已儲存 ATM 保護線與成交成本。');
   }
 
   function saveCapital(event) {
@@ -3676,7 +3945,7 @@ if (typeof module !== 'undefined') module.exports = Performance;
       card('進場方式分布', distributions(trades.map(r => r.method)), empty),
       card('進場時段 · 台北', hours, empty),
       card('理由關鍵詞 · 出手與觀望', distributions(formal.flatMap(tokens)).slice(0, 12)),
-      card('依 ATM 出場 · 逐筆', trades.length ? [
+      card('依保護線出場 · 逐筆', trades.length ? [
         [`全部依計畫 ${pct(planned)}`, planned],
         [`至少一${E.isStock(symbol) ? '張' : '口'}手動 ${pct(manual)}`, manual],
         [`其餘含收盤或未平 ${pct(trades.length - planned - manual)}`, trades.length - planned - manual],
@@ -3807,9 +4076,17 @@ if (typeof module !== 'undefined') module.exports = Performance;
     const { dayCount, repeatedCount, crossRepeatedCount, unknownCrossCount, warmupCount, unknownWarmupCount,
       firstDraw, firstDrawDayCount } = group.sampling;
     const versions = node('select');
+    const riskLabel = (version) => ({
+      'stage2-2': '期貨預設保護',
+      'stage2-1': '期貨舊版保護',
+      'stage3-futures-cost': '期貨（含成本下限）',
+      'stage3-2': '台股預設保護',
+      'stage3-1': '台股舊版保護',
+      'stage3-stock-cost': '台股（含成本下限）',
+    }[version] || version);
     versions.append(new Option('自動選樣本最多的規則', ''), ...E.riskVersions
       .filter(version => E.stockRiskVersions.includes(version) === (accountKey === 'STOCK'))
-      .map(version => new Option(version, version)));
+      .map(version => new Option(riskLabel(version), version)));
     versions.value = performanceVersions[accountKey] ?? '';
     versions.addEventListener('change', () => {
       performanceVersions[accountKey] = versions.value;
@@ -3819,10 +4096,11 @@ if (typeof module !== 'undefined') module.exports = Performance;
     const value = node('strong', Number.isFinite(metrics.expectancy) ?
       reportValue(metrics.expectancy) + ' ' + currency : '—', 'expectancy-number');
     value.dataset.expense = String(metrics.expectancy < 0);
-    card.append(node('h3', E.accountLabels[accountKey]), labeled('統計停損規則', versions),
-      node('p', (group.version ? `使用 ${group.version}` : '尚無適用規則紀錄') +
+    card.append(node('h3', E.accountLabels[accountKey]), labeled('統計用的保護規則', versions),
+      node('p', (group.version ? `使用「${riskLabel(group.version)}」` : '尚無適用規則紀錄') +
         (group.otherRuleCount ? ` · 另有 ${group.otherRuleCount} 筆其他規則紀錄未計入` : ''), 'muted'),
-      node('p', '每筆淨期望值' + (group.missingFeeCount ? ` · ${group.missingFeeCount} 筆未含手續費` : ''), 'muted'), value,
+      node('p', '每筆淨期望值（平均每做一筆，長期下來會賺或賠多少）' +
+        (group.missingFeeCount ? ` · ${group.missingFeeCount} 筆未含手續費` : ''), 'muted'), value,
       node('p', '扣費稅前（已含滑價） ' + reportValue(gross.expectancy) + ' ' + currency +
         ' · 勝 ' + metrics.wins + '／敗 ' + metrics.losses + '／平 ' + metrics.flats),
       node('p', '樣本滑價成本 ' + reportValue(group.slippageCost) + ' ' + currency +
@@ -4170,6 +4448,27 @@ if (typeof module !== 'undefined') module.exports = Performance;
   methods();
   renderPractice();
   notice();
+
+  const guideKey = 'manual-futures-practice.guide.v1';
+  const guide = $('onboarding');
+  function openGuide() {
+    if (typeof guide.showModal === 'function') guide.showModal();
+    else guide.setAttribute('open', '');
+  }
+  function closeGuide(remember) {
+    if (remember && storage) {
+      try { storage.setItem(guideKey, '1'); } catch { /* ignore quota */ }
+    }
+    if (typeof guide.close === 'function') guide.close();
+    else guide.removeAttribute('open');
+  }
+  $('helpOpen').addEventListener('click', () => openGuide());
+  $('guideStart').addEventListener('click', () => closeGuide(true));
+  $('guideSkip').addEventListener('click', () => closeGuide(true));
+  let seenGuide = false;
+  try { seenGuide = Boolean(storage?.getItem(guideKey)); } catch { seenGuide = false; }
+  const isJsdom = /jsdom/i.test(navigator.userAgent || '');
+  if (!seenGuide && !readOnly && !isJsdom) openGuide();
 })();
 </script>
 </body>

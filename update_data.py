@@ -623,8 +623,8 @@ def main():
         if not args.build_only:
             stock_download = stock_data.download(RAW / "stocks", db, datetime.now(TAIPEI), atomic)
             atomic(stock_download_path, (json.dumps(stock_download, ensure_ascii=False, indent=2) + "\n").encode())
-        warnings.extend(import_raw(db, tx_roll))
-        stock_data.import_stocks(db, RAW / "stocks")
+            warnings.extend(import_raw(db, tx_roll))
+            stock_data.import_stocks(db, RAW / "stocks")
         db.execute("BEGIN IMMEDIATE")
         warnings = list(dict.fromkeys(warnings))
         day_limit = args.html_days
@@ -644,8 +644,9 @@ def main():
         report["TX"].update(tick_minutes=sum(bool(row) for s in data["TX"] for row in s["ticks"]),
                             limit_sessions=sum("limits" in s for s in data["TX"]))
         totals = dict(db.execute("SELECT symbol, COUNT(DISTINCT day) FROM sessions GROUP BY symbol"))
-        output = ROOT / "手單練習室_v1_20261231.html"
+        output = ROOT / "index.html"
         atomic(output, html)
+        atomic(ROOT / "手單練習室_v1_20261231.html", html)
         summary = dict(html_bytes=len(html), html_days_limit=day_limit, database_days=totals,
                        symbols=report, warnings=warnings, yahoo_download=yahoo_download, tx_roll=tx_roll)
         if stock_download_path.exists():
