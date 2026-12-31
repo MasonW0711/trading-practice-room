@@ -772,9 +772,12 @@ def severe_fetch_failure(failed, yahoo_download, stock_download, warnings):
                 daily_ok.add(day)
             elif official_transport_failed(item):
                 daily_timeout.add((source, day))
-    # 另一市場已有當日日行情，卻抓不到這市場的日行情，就不提交半套官方資料。
-    if any(day in daily_ok for _source, day in daily_timeout):
-        return True
+    # 最新交易日若另一市場已有日行情、這市場卻抓失敗，就不提交半套官方資料。
+    # 較早日期的短暫 DNS 失敗只標出商品，既有資料庫仍保留。
+    if daily_ok:
+        latest = max(daily_ok)
+        if any(day == latest for _source, day in daily_timeout):
+            return True
     return not download_ok(yahoo_download, stock_download, warnings)
 
 

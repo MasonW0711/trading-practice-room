@@ -91,9 +91,12 @@ def windows(now):
         end = start
 
 
-def fetch(url, timeout=12):
-    return subprocess.run(["curl", "-q", "-sSL", "--fail-with-body", "--max-time", str(timeout),
-                           "-A", "Mozilla/5.0", url], capture_output=True)
+def fetch(url, timeout=12, retries=0):
+    command = ["curl", "-q", "-sSL", "--fail-with-body", "--max-time", str(timeout), "-A", "Mozilla/5.0"]
+    if retries:
+        command += ["--retry", str(retries), "--retry-delay", "2", "--retry-all-errors"]
+    command.append(url)
+    return subprocess.run(command, capture_output=True)
 
 
 def yahoo_bars(raw, code, suffix, window):
@@ -285,7 +288,7 @@ def download(raw_dir, db, now, atomic):
                 raw = b""
                 # 櫃買日行情約 2MB，12 秒容易截斷；重試且不要把壞檔寫成快取。
                 for attempt in range(4):
-                    response = fetch(url, timeout=45)
+                    response = fetch(url, timeout=45, retries=2)
                     raw = response.stdout
                     try:
                         usable = (not response.returncode
