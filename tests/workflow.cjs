@@ -675,7 +675,9 @@ async function domDriver(random = .999, source = htmlSource) {
 
 async function isolatedDataWorkflow() {
   const real = marketData['2330'].at(-1);
-  const openCheck = { ...real.openCheck, status: 'mismatch', officialOpen: real.rows[0][1] + 5 };
+  const sourceOpen = real.openCheck?.sourceOpen ?? real.rows[0][1];
+  const officialOpen = sourceOpen + 5;
+  const openCheck = { ...real.openCheck, status: 'mismatch', officialOpen };
   const source = htmlSource.replace(/(<script id="market-data" type="application\/json">)[^<]*(<\/script>)/,
     (_, start, end) => start + JSON.stringify({ '2330': [{ ...real, openCheck }] }) + end);
   const d = await domDriver(.999, source);
@@ -684,7 +686,8 @@ async function isolatedDataWorkflow() {
     await d.set('#symbol', '2330');
     assert.match(await d.text('#drawRemaining'), /剩餘 0 天/);
     await d.click('#draw');
-    assert.match(await d.text('#planHint'), /開盤價與官方不符（來源 2135.00 元，官方 2140.00 元）/);
+    assert.match(await d.text('#planHint'), new RegExp(
+      `開盤價與官方不符（來源 ${sourceOpen.toFixed(2)} 元，官方 ${officialOpen.toFixed(2)} 元）`));
     assert.match(await d.text('#planHint'), /歷史樣本不足/);
     await d.click('[data-page="settings"]');
     const row = `#coverage tr:nth-child(${Object.keys(E.products).indexOf('2330') + 1})`;
