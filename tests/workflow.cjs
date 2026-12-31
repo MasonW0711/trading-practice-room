@@ -125,25 +125,32 @@ async function workflow(d) {
   await click('#next');
   assert.notEqual(await text('#displayClock'), paused);
 
-  await set('#reason', '開盤區間未確認，先觀望。');
   await click('#observe');
   assert.match(await text('#progressText'), /出手 0／100 · 觀望 1/);
   await click('#long');
-  assert.match(await text('#notice'), /理由/);
-  await click('#methodButtons button');
-  await set('#reason', '區間突破後順勢拉回，守住均線。');
-  await click('#long');
   assert.match(await text('#orderState'), /進場待成交/);
-  assert.match(await text('#notice'), /所需保證金超過餘額/);
+  assert.match(await text('#orderFeedback'), /已送出買單|下一根/);
+  assert.match(await text('#notice'), /所需保證金超過餘額|理由可事後補填/);
+  assert.equal(await d.hidden('#pendingNext'), false);
   await d.reload();
   assert.match(await text('#orderState'), /進場待成交/);
   await click('#next');
   assert.match(await text('#orderState'), /持多單/);
   assert.equal((await text('#position')).includes('持有'), true);
+  assert.match(await text('#atmShort'), /2 口/);
+  assert.equal(await d.exists('#flattenOne'), false);
+  assert.match(await text('#flatten'), /全部平倉/);
+  assert.equal(await d.disabled('#flatten'), false);
   await d.reload();
   assert.match(await text('#orderState'), /持多單/);
   assert.match(await text('#runStatus'), /已暫停/);
   if (d.screenshot) await d.screenshot();
+  assert.equal(await d.hidden('#reasonEditor'), false);
+  assert.match(await text('#position'), /目前理由：未填/);
+  await click('#reasonChips button'); // 突破
+  await set('#reasonEdit', '區間突破後順勢拉回，守住均線。');
+  await click('#saveReason');
+  assert.match(await text('#orderFeedback'), /已更新理由/);
   await click('#next');
   await click('#flatten');
   assert.match(await text('#orderState'), /平倉待成交/);
@@ -155,7 +162,7 @@ async function workflow(d) {
   assert.match(await text('#sample'), /NQ 出手 1／100 · 觀望 1 · 樣本不足/);
   assert.match(await text('#pnl'), /先停損.*先停利/);
   assert.match(await text('#reviewCards'), /至少一口手動 100%/);
-  assert.match(await text('#reviewCards'), /順勢拉回/);
+  assert.match(await text('#reviewCards'), /突破/);
   assert.match(await text('#records'), /回合未揭露/);
   const unrevealed = await d.download('#quickExport');
   assert.doesNotMatch(unrevealed, /\d{4}-\d\d-\d\d|"minute":/);
@@ -174,8 +181,8 @@ async function workflow(d) {
   assert.match(await text('#performanceTrades'), /NQ · 做多.*手動.*MAE.*MFE.*展開分口/);
   assert.doesNotMatch(await text('#performanceTrades'), /\d{4}-\d\d-\d\d/);
   assert.match(await text('#performanceTrades details'), /第 1 口.*第 2 口/);
-  await set('#performanceMethod', '順勢拉回');
-  assert.match(await text('#performanceGroups'), /NQ · 順勢拉回/);
+  await set('#performanceMethod', '突破');
+  assert.match(await text('#performanceGroups'), /NQ · 突破/);
   assert.match(await text('#performanceGroups'), /每口 · 淨 · USD.*淨 R 期望值/);
   const maskedReport = await d.download('#performanceExport');
   assert.match(maskedReport, /期初本金.*MAE點數時間 UTC.*MFE金額時間 UTC/);
@@ -186,7 +193,6 @@ async function workflow(d) {
   assert.match(await text('#exchangeTime'), /\d{4}-\d{2}-\d{2}/);
   const firstDay = (await text('#exchangeTime')).slice(0, 10);
   await click('#draw');
-  await click('#methodButtons button');
   await set('#reason', '提前結束測試，取消尚未成交的進場。');
   await click('#short');
   assert.match(await text('#orderState'), /進場待成交/);
@@ -204,7 +210,7 @@ async function workflow(d) {
   assert.equal(expected.rounds[1].trades, 0);
   assert.equal(expected.rounds[1].cancelledEntries[0].direction, -1);
   assert.equal(expected.settings.overlays.vwap.source, 'close');
-  assert.deepEqual(expected.settings.capital, { TWD: 500000, USD: 20000, STOCK: 0 });
+  assert.deepEqual(expected.settings.capital, { TWD: 500000, USD: 20000, STOCK: 3000000 });
   assert.equal(expected.settings.marginBook.NQ, 12500);
   assert.equal(expected.records.filter(r => r.type === 'trade')[0].legs.length, 2);
   const trade = expected.records.find(r => r.type === 'trade');
@@ -243,7 +249,7 @@ async function workflow(d) {
   await d.upload('#backupFile', 'old.json', JSON.stringify(old));
   await until(async () => /已還原設定/.test(await text('#notice')), '舊版匯入');
   const afterLegacy = E.readBackup(await d.download('#jsonExport'), 'json').settings;
-  assert.deepEqual(afterLegacy.capital, { TWD: 500000, USD: 20000, STOCK: 0 });
+  assert.deepEqual(afterLegacy.capital, { TWD: 500000, USD: 20000, STOCK: 3000000 });
   assert.equal(afterLegacy.marginBook.NQ, 12500);
   assert.equal(afterLegacy.winRateWarning, 50);
 
@@ -269,7 +275,6 @@ async function workflow(d) {
   await click('#atmForm button[type="submit"]');
   await click('[data-page="practice"]');
   await click('#draw');
-  await click('#methodButtons button');
   await set('#reason', '檢查台幣帳戶兩個 1 分 K 情境。');
   await click('#long');
   await click('#next');
@@ -308,7 +313,6 @@ async function workflow(d) {
   await click('[data-page="practice"]');
   await click('#draw');
   assert.match(await text('#dataHint'), /使用者匯入 CSV/);
-  await click('#methodButtons button');
   await set('#reason', '檢查提前結束時另一情境仍持倉。');
   await click('#long');
   await click('#next');
@@ -357,7 +361,6 @@ async function txTrialWorkflow(d) {
   assert.equal(await text('#displayClock'), '08:46');
   assert.match(await text('#dataHint'), /使用者匯入 CSV/);
   assert.match(await text('#planHint'), /歷史樣本不足.*試用/);
-  await click('#methodButtons button');
   await set('#reason', '反轉失敗，測試空單進場。');
   await click('#short');
   assert.match(await text('#orderState'), /進場待成交/);
@@ -418,12 +421,15 @@ async function stockWorkflow(d) {
   await d.setRandom(.999);
   await click('#draw');
   assert.match(await text('#displayClock'), /^09:0[1-6]$/);
-  assert.match(await text('#orderRisk'), /尚未設定本金，無法檢查資金是否足夠/);
+  assert.match(await text('#orderRisk'), /帳戶餘額 3,000,000 TWD/);
   await click('#finish');
   await click('[data-page="review"]');
   assert.match(await text('#roundRecords'), /2330 · 台股日盤商品首抽/);
 
   await click('[data-page="settings"]');
+  await set('#capitalSTOCK', '0');
+  await click('#capitalForm button[type="submit"]');
+  // 明確存成 0 後，下次載入仍會再套用預設；此處先驗證風險字樣在有本金時正常
   await set('#capitalSTOCK', '350000');
   await click('#capitalForm button[type="submit"]');
   await set('#feeDiscount', '5');
@@ -451,7 +457,6 @@ async function stockWorkflow(d) {
   await click('#draw');
   assert.match(await text('#dataHint'), /使用者匯入 CSV/);
   assert.match(await text('#orderRisk'), /名目成交額 200,000 TWD.*帳戶餘額 350,000 TWD/);
-  await click('#methodButtons button');
   await set('#reason', '測試台股分張當沖與收盤競價。');
   await click('#short');
   await click('#next');
@@ -523,7 +528,7 @@ async function realStockTrade(d) {
   if (opening[6] === 'volume-missing') assert.match(await text('#planHint'), /開盤第一根成交量未提供/);
   assert.match(await text('#planHint'), /按來回成本設定的停損下限/);
   assert.match(await text('#costPreview'), /來回成本.*停利淨損益.*停損淨賠.*打平勝率/);
-  assert.equal(await text('#costPreview + .order-actions #long'), '做多');
+  assert.equal(await text('#entryActions #long'), '做多');
   assert.doesNotMatch(await text('#costPreview'), /超過門檻/);
   if (d.checkCostLayout) await d.checkCostLayout();
   await click('[data-page="settings"]');
@@ -534,7 +539,6 @@ async function realStockTrade(d) {
   await until(async () => /5K/.test(await text('#chartALabel')) && /1K/.test(await text('#chartBLabel')) &&
     /收/.test(await text('#chartAPrice')), '台股雙圖');
   if (d.screenshot) await d.screenshot('台股雙圖');
-  await click('#methodButtons button');
   await set('#reason', '真實台積電內嵌行情，驗證次根開盤進出場。');
   await click('#long');
   assert.match(await text('#orderState'), /進場待成交/);
@@ -596,12 +600,44 @@ async function realStockTrade(d) {
     freshDaysIn2317: fresh.length, nextDay: next.day }));
 }
 
+function mockLiveQuote(symbol, overrides = {}) {
+  const base = marketData['2330'][0];
+  const settlement = Number(base.rows[0][1]);
+  const session = {
+    ...base,
+    id: `${symbol}-live`,
+    source: `Yahoo Finance ${symbol}.TW`,
+    dayTrade: null,
+    shortAllowed: null,
+    dayTradeSource: null,
+    limits: {
+      up: settlement * 1.1,
+      down: settlement * 0.9,
+      settlement,
+      referenceDay: '2026-11-30',
+      source: 'Yahoo 日線估算',
+    },
+    estimated: ['limits', 'dayTrade', 'shortAllowed', 'closeAuction'],
+    ...overrides.session,
+  };
+  return {
+    symbol,
+    catalog: { label: overrides.label || `${symbol} 測試股`, etf: false, exchange: 'TWSE', yahoo: `${symbol}.TW` },
+    sessions: overrides.sessions || [session],
+    estimated: true,
+    notes: ['漲跌停、當沖與先賣後買資格由 Yahoo 資料估算，未經官方核對。未核實的交易日依既有規則僅供回放。'],
+  };
+}
+
 async function domDriver(random = .999, source = htmlSource, options = {}) {
+  const workerDelayMs = options.workerDelayMs || 0;
   const { JSDOM, VirtualConsole } = require(path.join(tmp, 'test-node/node_modules/jsdom'));
   const errors = [];
   const downloads = new Map();
   const saved = new Map();
   const failFiles = options.failFiles || [];
+  const workerQuotes = options.workerQuotes || {};
+  const workerCalls = [];
   for (const [key, value] of Object.entries(options.storage || {})) {
     saved.set(key, typeof value === 'string' ? value : JSON.stringify(value));
   }
@@ -610,6 +646,7 @@ async function domDriver(random = .999, source = htmlSource, options = {}) {
   let captured;
   const load = async () => {
     dom?.window.close();
+    workerCalls.length = 0;
     const console = new VirtualConsole();
     console.on('jsdomError', error => errors.push(error.message));
     dom = new JSDOM(source, {
@@ -651,8 +688,24 @@ async function domDriver(random = .999, source = htmlSource, options = {}) {
         window.Response = Response;
         window.Blob = Blob;
         window.DecompressionStream = DecompressionStream;
-        window.fetch = async input => {
+        window.fetch = async (input, init) => {
           const url = new URL(String(input), fileUrl);
+          if (/\/quote(?:\?|$)/.test(url.pathname + url.search) || url.hostname.includes('workers.dev')) {
+            workerCalls.push({ href: url.href, symbol: url.searchParams.get('symbol'), init });
+            if (workerDelayMs) await new Promise(resolve => setTimeout(resolve, workerDelayMs));
+            const symbol = url.searchParams.get('symbol');
+            const mock = Object.prototype.hasOwnProperty.call(workerQuotes, symbol)
+              ? workerQuotes[symbol]
+              : null;
+            if (!mock || mock === 'error') {
+              return new Response(JSON.stringify({ error: 'mocked' }), {
+                status: 502, headers: { 'Content-Type': 'application/json' },
+              });
+            }
+            return new Response(JSON.stringify(mock), {
+              status: 200, headers: { 'Content-Type': 'application/json' },
+            });
+          }
           if (failFiles.some(name => url.pathname.includes(name) || String(input).includes(name))) {
             throw new TypeError('Failed to fetch');
           }
@@ -682,7 +735,11 @@ async function domDriver(random = .999, source = htmlSource, options = {}) {
     return el;
   };
   return {
-    errors, click: async s => { q(s).click(); await settled(); }, text: s => q(s).textContent, hidden: s => q(s).hidden,
+    errors, click: async s => { q(s).click(); await settled(); },
+    clickNow: s => q(s).click(),
+    exists: async s => Boolean(dom.window.document.querySelector(s)),
+    busy: () => dom.window.document.body.dataset.busy,
+    text: s => q(s).textContent, hidden: s => q(s).hidden,
     coverageMismatch: symbol => {
       const row = [...dom.window.document.querySelectorAll('#coverage tr')]
         .find(item => item.children[0]?.textContent === symbol);
@@ -690,6 +747,7 @@ async function domDriver(random = .999, source = htmlSource, options = {}) {
       return row.children[row.children.length - 2].textContent;
     },
     disabled: s => q(s).disabled,
+    value: s => q(s).value,
     key: (s, key) => q(s).dispatchEvent(new dom.window.KeyboardEvent('keydown', { key, bubbles: true })),
     attribute: (s, name) => q(s).getAttribute(name),
     set: async (s, value) => {
@@ -725,6 +783,7 @@ async function domDriver(random = .999, source = htmlSource, options = {}) {
     },
     setRandom: value => { randomValue = value; },
     storage: saved,
+    workerCalls,
     reload: load, close: () => dom?.window.close(),
   };
 }
@@ -733,8 +792,13 @@ function seedActiveState(symbol, session, extra = {}) {
   const stockLike = /^\d{4,6}[A-Z]?$/.test(symbol);
   const settings = {
     ...E.defaults(), symbol,
+    capital: { TWD: 3000000, USD: 100000, STOCK: 3000000 },
     start: stockLike ? 'stock' : (symbol === 'TX' ? 'day' : 'us'),
     ...extra.settings,
+  };
+  settings.capital = {
+    TWD: 3000000, USD: 100000, STOCK: 3000000,
+    ...settings.capital,
   };
   if (stockLike && !['stock', 'fixed'].includes(settings.start)) settings.start = 'stock';
   const active = {
@@ -761,8 +825,10 @@ async function loadFailureKeepsActiveWorkflow() {
   try {
     assert.match(await d.text('#notice'), /行情暫時讀不到/);
     assert.match(await d.text('#runStatus'), /讀取失敗/);
-    assert.equal(d.storage.get(E.storageKey), JSON.stringify(state));
-    assert.equal(JSON.parse(d.storage.get(E.storageKey)).active.id, 'seed-active');
+    const saved = JSON.parse(d.storage.get(E.storageKey));
+    assert.equal(saved.active.id, 'seed-active');
+    assert.equal(saved.active.key, state.active.key);
+    assert.deepEqual(saved.settings.capital, { TWD: 3000000, USD: 100000, STOCK: 3000000 });
     assert.deepEqual(d.errors, []);
     console.log('讀取失敗：保留進行中回合、不寫入清空、提示稍後再試。');
   } finally {
@@ -881,11 +947,131 @@ async function searchWorkflow() {
     assert.match(await d.text('#dataHint'), /Yahoo Finance 2330/);
     await d.click('#finish');
     await d.set('#stockSearch', '1101');
-    assert.match(await d.text('#stockMatches'), /即時抓取尚未啟用/);
-    await d.click('#stockMatches button');
-    assert.match(await d.text('#notice'), /即時抓取尚未啟用/);
+    assert.match(await d.text('#stockMatches'), /即時載入 1101/);
     assert.deepEqual(d.errors, []);
-    console.log('搜尋與清單外代號：名稱篩選、選取台積電，以及尚未啟用的即時抓取提示均通過。');
+    console.log('搜尋：名稱篩選、選取台積電，以及清單外代號顯示即時載入。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function freshOrderFeedbackWorkflow() {
+  const d = await domDriver(.999, htmlSource, { storage: {} });
+  try {
+    await d.click('[data-page="settings"]');
+    assert.equal(d.value('#capitalTWD'), '3000000');
+    assert.equal(d.value('#capitalUSD'), '100000');
+    assert.equal(d.value('#capitalSTOCK'), '3000000');
+    const stored = JSON.parse(d.storage.get(E.storageKey));
+    assert.deepEqual(stored.settings.capital, { TWD: 3000000, USD: 100000, STOCK: 3000000 });
+    await d.click('[data-page="practice"]');
+    await d.set('#market', 'futures');
+    await d.set('#symbol', 'NQ');
+    await d.click('#draw');
+    assert.equal(d.value('#reason'), '');
+    await d.click('#long');
+    assert.match(await d.text('#orderState'), /進場待成交/);
+    assert.match(await d.text('#orderFeedback'), /已送出買|下一根/);
+    assert.match(await d.text('#orderFeedback'), /理由可事後補填/);
+    assert.equal(await d.hidden('#pendingNext'), false);
+    await d.click('#orderNext');
+    assert.match(await d.text('#orderState'), /持多單/);
+    assert.equal(await d.hidden('#positionActions'), false);
+    assert.equal(await d.exists('#flattenOne'), false);
+    assert.equal(await d.hidden('#reasonEditor'), false);
+    assert.match(await d.text('#position'), /目前理由：未填/);
+    await d.click('#reasonChips button');
+    assert.match(await d.text('#orderFeedback'), /已更新理由：突破/);
+    assert.match(await d.text('#flatten'), /全部平倉/);
+    assert.equal(await d.disabled('#flatten'), false);
+    await d.click('#moveBreakeven');
+    assert.match(await d.text('#orderFeedback'), /保本/);
+    await d.click('#flatten');
+    assert.match(await d.text('#orderState'), /平倉待成交/);
+    assert.match(await d.text('#orderFeedback'), /平倉單已送出|下一根/);
+    await d.click('#orderNext');
+    assert.match(await d.text('#position'), /手動/);
+    assert.equal(await d.hidden('#reasonEditor'), false);
+    await d.click('[data-page="performance"]');
+    assert.match(await d.text('#performanceTrades'), /突破/);
+    await d.click('#performanceTrades [data-reason-chip="回測"]');
+    const afterReport = JSON.parse(d.storage.get('manual-futures-practice.v1'));
+    assert.equal(afterReport.records.filter(item => item.type === 'trade').at(-1).method, '回測');
+    await d.click('[data-page="practice"]');
+    assert.equal(d.value('#reason'), '');
+    await d.click('#observe');
+    assert.match(await d.text('#orderFeedback'), /觀望/);
+    assert.equal(await d.hidden('#reasonEditor'), false);
+    await d.click('[data-page="review"]');
+    assert.match(await d.text('#reviewCards'), /回測/);
+    assert.match(await d.text('#reviewCards'), /未填/);
+    await d.click('#records [data-reason-chip="順勢"]');
+    const afterReview = JSON.parse(d.storage.get('manual-futures-practice.v1'));
+    assert.equal(afterReview.records.filter(item => item.type === 'observe').at(-1).reason, '順勢');
+    assert.deepEqual(d.errors, []);
+    console.log('全新使用者：無理由可下單、事後補理由、預設本金與平倉均通過。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function liveWorkerReplayWorkflow() {
+  const quote = mockLiveQuote('1785', { label: '魚躍' });
+  const d = await domDriver(.999, htmlSource, { workerQuotes: { 1785: quote } });
+  try {
+    await d.click('[data-page="practice"]');
+    await d.set('#market', 'stock');
+    await d.set('#stockSearch', '1785');
+    assert.match(await d.text('#stockMatches'), /即時載入 1785/);
+    await d.click('#stockMatches button');
+    assert.equal(d.workerCalls.length, 1);
+    assert.equal(d.workerCalls[0].symbol, '1785');
+    assert.match(d.workerCalls[0].href, /\/quote\?symbol=1785/);
+    assert.equal(await d.text('#ticker'), '1785');
+    assert.match(await d.text('#productName'), /魚躍/);
+    await d.click('#draw');
+    assert.match(await d.text('#dataHint'), /Yahoo Finance 1785/);
+    assert.equal(await d.disabled('#long'), true);
+    assert.equal(await d.disabled('#short'), true);
+    assert.match(await d.text('#planHint'), /當日現股當沖資格未開放或未核實，僅供回放/);
+    const live = JSON.parse(d.storage.get('manual-futures-practice.live-catalog.v1'));
+    assert.equal(live['1785'].label, '魚躍');
+    assert.deepEqual(d.errors, []);
+    console.log('清單外代號：向 Worker 請求、註冊目錄，且未核實當沖僅供回放。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function liveWorkerDrawRaceWorkflow() {
+  const quote = mockLiveQuote('1785', { label: '魚躍' });
+  const d = await domDriver(.999, htmlSource, { workerQuotes: { 1785: quote }, workerDelayMs: 80 });
+  try {
+    await d.click('[data-page="practice"]');
+    await d.set('#market', 'stock');
+    await d.set('#stockSearch', '2330');
+    await d.click('#stockMatches button');
+    await d.set('#stockSearch', '1785');
+    d.clickNow('#stockMatches button');
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(d.busy(), '1');
+    assert.equal(await d.disabled('#draw'), true);
+    d.clickNow('#draw');
+    for (let i = 0; i < 40 && (await d.text('#ticker')) !== '1785'; i++) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.equal(await d.text('#ticker'), '1785');
+    assert.equal(await d.disabled('#draw'), false);
+    const saved = JSON.parse(d.storage.get('manual-futures-practice.v1') || '{}');
+    assert.equal(saved.active, null);
+    assert.equal((saved.rounds || []).some(round => !round.ended), false);
+    await d.click('#draw');
+    assert.equal(await d.disabled('#finish'), false);
+    const after = JSON.parse(d.storage.get('manual-futures-practice.v1') || '{}');
+    assert.equal(after.active != null, true);
+    assert.equal(after.rounds.at(-1).symbol, '1785');
+    assert.deepEqual(d.errors, []);
+    console.log('Worker 載入期間：開始練習不會留下未結束回合，完成後可對新代號抽題。');
   } finally {
     await d.close();
   }
@@ -946,7 +1132,6 @@ async function txLimitWorkflow() {
       await d.click('#atmForm button[type="submit"]');
       await d.click('[data-page="practice"]');
       await d.click('#draw');
-      await d.click('#methodButtons button');
       await d.set('#reason', '驗算 2026 年真實 TX 日盤漲停。');
       await d.click(entryBlocked ? '#long' : '#short');
       await d.click('#next');
@@ -1031,6 +1216,7 @@ async function browserDriver() {
   return {
     errors, click: s => q(s).click({ timeout: 3000 }), text: s => q(s).textContent(),
     key: (s, key) => q(s).press(key),
+    exists: s => page.locator(s).count().then(n => n > 0),
     attribute: (s, name) => q(s).getAttribute(name), hidden: s => q(s).isHidden(), disabled: s => q(s).isDisabled(),
     set: async (s, value) => {
       const locator = q(s);
@@ -1088,6 +1274,8 @@ async function browserDriver() {
       loadfail: loadFailureKeepsActiveWorkflow,
       retired: retiredActivePromptWorkflow,
       live: liveCatalogPersistenceWorkflow,
+      worker: liveWorkerReplayWorkflow,
+      order: freshOrderFeedbackWorkflow,
     }[only];
     if (!selected) throw new Error('未知 WORKFLOW_ONLY=' + only);
     await selected();
@@ -1102,6 +1290,10 @@ async function browserDriver() {
   if (browser) console.log('無頭瀏覽器：完整練習、備份、CSV、重新開啟與手機寬度通過。');
   else {
     await searchWorkflow();
+    await freshOrderFeedbackWorkflow();
+    await liveWorkerReplayWorkflow();
+    await liveWorkerDrawRaceWorkflow();
+
     await loadFailureKeepsActiveWorkflow();
     await retiredActivePromptWorkflow();
     await liveCatalogPersistenceWorkflow();

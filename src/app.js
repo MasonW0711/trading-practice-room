@@ -2,7 +2,7 @@
   'use strict';
   const E = Engine;
   const $ = id => document.getElementById(id);
-  const WORKER_URL = '';
+  const WORKER_URL = 'https://trading-practice-room-quotes.masonw-ipad.workers.dev';
   const LOAD_TIMEOUT_MS = 15000;
   const liveCatalogKey = 'manual-futures-practice.live-catalog.v1';
   const manifest = JSON.parse($('market-data').textContent);
@@ -40,12 +40,24 @@
   const uid = () => Array.from(crypto.getRandomValues(new Uint32Array(4)),
     n => n.toString(16).padStart(8, '0')).join('');
 
+  const CAPITAL_DEFAULTS = { TWD: 3000000, USD: 100000, STOCK: 3000000 };
+  function withCapitalDefaults(capital = {}) {
+    const next = { TWD: capital.TWD, USD: capital.USD, STOCK: capital.STOCK };
+    for (const [key, value] of Object.entries(CAPITAL_DEFAULTS)) {
+      if (!Number.isFinite(next[key]) || next[key] === 0) next[key] = value;
+    }
+    return next;
+  }
   const writer = uid();
   let state = { settings: E.defaults(), records: [], rounds: [], active: null };
+  state.settings.capital = withCapitalDefaults(state.settings.capital);
   let custom = {};
   let storage;
   let liveCatalog = {};
   let persistenceIssue = '';
+  let dragLevel = null;
+  let orderMessage = '';
+  let orderMessageBad = false;
   E.registerStocks(stockCatalog);
   E.registerStocks(legacyCatalog);
   try {
@@ -64,7 +76,16 @@
       } catch { /* 先註冊能辨識的代號，真正讀取仍交給 loadState */ }
     }
     state = E.loadState(storage);
+    const priorCapital = { ...state.settings.capital };
+    state.settings.capital = withCapitalDefaults(state.settings.capital);
     custom = JSON.parse(storage.getItem(csvKey) || '{}');
+    if (JSON.stringify(priorCapital) !== JSON.stringify(state.settings.capital)) {
+      try {
+        storage.setItem(E.storageKey, JSON.stringify({
+          ...state, settings: state.settings, writer, version: E.backupVersion,
+        }));
+      } catch { /* 本金預設寫入失敗時仍用記憶體值 */ }
+    }
   } catch {
     persistenceIssue = '瀏覽器目前無法讀取本機儲存。請匯出本次紀錄，避免關頁後遺失。';
     storage = null;
@@ -75,11 +96,14 @@
 
   let page = 'practice';
   let method = '';
+  const REASON_CHIPS = ['突破', '回測', '順勢', '反轉', '其他'];
+  const BLANK_LABEL = '未填';
   let timer = null;
   let raf = 0;
   let coverage = [];
   const hovered = {};
   const chartOffsets = { A: 0, B: 0 };
+  const chartMetrics = { A: null, B: null };
   let warmup = [];
   let warmKey;
   const chartCache = new Map();
@@ -223,7 +247,11 @@
       embedded[symbol] = cached.sessions;
       return { status: 'ok', sessions: cached.sessions };
     }
-    if (WORKER_URL) return loadLive(symbol);
+    if (WORKER_URL) {
+      const loaded = await loadLive(symbol);
+      // 開機還原抓不到時當缺行情，保留進行中回合；主動選股才顯示暫時抓不到。
+      return loaded.status === 'error' ? { status: 'missing', sessions: [] } : loaded;
+    }
     return { status: 'missing', sessions: [] };
   }
   async function loadLive(symbol) {
@@ -291,30 +319,43 @@
     box.hidden = buttons.length === 0;
   }
   async function chooseStock(symbol, live = false) {
-    if (readOnly || running()) return;
-    if (live || !listedStock(symbol)) {
-      const loaded = await loadLive(symbol);
-      if (loaded.status !== 'ok' || !loaded.sessions.length) return;
-      $('symbol').dataset.market = '';
-    } else {
-      const loaded = await ensureLoaded(symbol);
-      if (loaded.status === 'error') {
-        notice('行情暫時讀不到，請稍後再試。', true);
-        return;
+    if (readOnly || running() || document.body.dataset.busy === '1') return;
+    document.body.dataset.busy = '1';
+    $('draw').disabled = true;
+    try {
+      if (live || !listedStock(symbol)) {
+        const loaded = await loadLive(symbol);
+        if (loaded.status !== 'ok' || !loaded.sessions.length) return;
+        $('symbol').dataset.market = '';
+      } else {
+        const loaded = await ensureLoaded(symbol);
+        if (loaded.status === 'error') {
+          notice('行情暫時讀不到，請稍後再試。', true);
+          return;
+        }
       }
+      // 載入期間若已開始回合或被改成唯讀，不可清掉進行中狀態。
+      if (readOnly || running()) return;
+      const s = settings();
+      s.atmBook = { ...s.atmBook, [s.symbol]: s.atm };
+      s.symbol = symbol;
+      s.atm = s.atmBook[symbol] || E.defaultATM(symbol);
+      s.start = 'stock';
+      state.active = null;
+      $('stockSearch').value = `${symbol} · ${E.products[symbol]?.label || ''}`.trim();
+      $('stockMatches').hidden = true;
+      save();
+      syncToolbar();
+      renderPractice();
+      refreshRemaining();
+    } finally {
+      delete document.body.dataset.busy;
+      if (!readOnly) {
+        const a = active();
+        $('draw').disabled = Boolean(a && !a.ended) || running();
+      }
+      renderPractice();
     }
-    const s = settings();
-    s.atmBook = { ...s.atmBook, [s.symbol]: s.atm };
-    s.symbol = symbol;
-    s.atm = s.atmBook[symbol] || E.defaultATM(symbol);
-    s.start = 'stock';
-    state.active = null;
-    $('stockSearch').value = `${symbol} · ${E.products[symbol]?.label || ''}`.trim();
-    $('stockMatches').hidden = true;
-    save();
-    syncToolbar();
-    renderPractice();
-    refreshRemaining();
   }
   const active = () => state.active;
   const available = symbol => [...(embedded[symbol] || []), ...(custom[symbol] || [])];
@@ -514,17 +555,141 @@
 
   function methods() {
     if (!settings().methods.includes(method)) method = '';
-    $('methodButtons').replaceChildren(...settings().methods.map(label => {
+  }
+
+  function blankLabel(value) {
+    const text = String(value || '').trim();
+    return !text || text === BLANK_LABEL ? BLANK_LABEL : text;
+  }
+
+  function showOrderFeedback(text, bad = false) {
+    orderMessage = text || '';
+    orderMessageBad = Boolean(bad);
+    const el = $('orderFeedback');
+    el.textContent = orderMessage;
+    el.hidden = !orderMessage;
+    el.classList.toggle('bad', orderMessageBad);
+  }
+
+  function selectedReasonChip(record) {
+    if (!record) return '';
+    if (REASON_CHIPS.includes(record.method)) return record.method;
+    if (REASON_CHIPS.includes(record.reason)) return record.reason;
+    return '';
+  }
+
+  function reasonTargetRecord() {
+    const a = active();
+    if (a?.position?.record) return a.position.record;
+    const observe = a?.lastObserve;
+    const trade = a?.lastTrade;
+    if (observe && (!trade || String(observe.decisionAt) >= String(trade.decisionAt))) return observe;
+    return trade || observe || null;
+  }
+
+  function findLiveRecord(id) {
+    if (!id) return null;
+    if (active()?.position?.record?.id === id) return active().position.record;
+    if (active()?.lastTrade?.id === id) return active().lastTrade;
+    if (active()?.lastObserve?.id === id) return active().lastObserve;
+    return state.records.find(item => item.id === id) || null;
+  }
+
+  function applyReasonToRecord(record, chip, note) {
+    const selected = REASON_CHIPS.includes(chip) ? chip : '';
+    const text = String(note || '').trim().slice(0, 500);
+    if (record.type !== 'observe') record.method = selected || BLANK_LABEL;
+    record.reason = blankLabel(text || selected);
+    record.revision = (record.revision || 0) + 1;
+  }
+
+  function writeReason(record, chip, note) {
+    if (!record || readOnly) return;
+    const id = record.id;
+    const targets = [
+      record,
+      state.records.find(item => item.id === id),
+      active()?.position?.record,
+      active()?.lastTrade,
+      active()?.lastObserve,
+    ].filter(item => item && item.id === id);
+    for (const item of new Set(targets)) applyReasonToRecord(item, chip, note);
+    const live = findLiveRecord(id) || record;
+    save();
+    showOrderFeedback(live.reason === BLANK_LABEL ? '理由仍是未填，可之後再補。' : `已更新理由：${live.method} · ${live.reason}`);
+    if (page === 'practice') {
+      renderPractice();
+      return;
+    }
+    if (page === 'review') renderReview();
+    if (page === 'performance') renderPerformance();
+  }
+
+  function reasonEditorBlock(record, compact = false) {
+    const wrap = node('div', undefined, compact ? 'reason-inline' : undefined);
+    wrap.dataset.recordId = record.id;
+    const chips = node('div', undefined, 'method-buttons');
+    const current = selectedReasonChip(record);
+    const note = node('textarea');
+    note.rows = 2;
+    note.maxLength = 500;
+    note.placeholder = '可再打字補充';
+    note.value = record.reason === BLANK_LABEL ? '' : record.reason;
+    note.setAttribute('aria-label', '補充說明（選填）');
+    chips.replaceChildren(...REASON_CHIPS.map(label => {
       const button = node('button', label);
       button.type = 'button';
-      button.setAttribute('aria-pressed', String(label === method));
+      button.dataset.reasonChip = label;
+      button.setAttribute('aria-pressed', String(label === current));
       button.addEventListener('click', () => {
-        method = label;
-        $('methodButtons').querySelectorAll('button').forEach(item =>
-          item.setAttribute('aria-pressed', String(item.textContent === label)));
+        if (record.reason === BLANK_LABEL || REASON_CHIPS.includes(record.reason)) {
+          note.value = label === '其他' ? '' : label;
+        }
+        writeReason(record, label, note.value);
       });
       return button;
     }));
+    const saveBtn = node('button', '儲存理由', 'primary');
+    saveBtn.type = 'button';
+    saveBtn.addEventListener('click', () => {
+      const pressed = chips.querySelector('button[aria-pressed="true"]')?.textContent || current;
+      writeReason(record, pressed, note.value);
+    });
+    wrap.append(chips, note, saveBtn);
+    return wrap;
+  }
+
+  function renderReasonEditor() {
+    const record = reasonTargetRecord();
+    const editor = $('reasonEditor');
+    if (!record || readOnly) {
+      editor.hidden = true;
+      return;
+    }
+    editor.hidden = false;
+    const current = selectedReasonChip(record);
+    $('reasonChips').replaceChildren(...REASON_CHIPS.map(label => {
+      const button = node('button', label);
+      button.type = 'button';
+      button.dataset.reasonChip = label;
+      button.setAttribute('aria-pressed', String(label === current));
+      button.addEventListener('click', () => {
+        $('reasonEdit').value = record.reason === BLANK_LABEL || REASON_CHIPS.includes(record.reason)
+          ? (label === '其他' ? '' : label)
+          : record.reason;
+        $('reasonChips').querySelectorAll('button').forEach(item =>
+          item.setAttribute('aria-pressed', String(item.textContent === label)));
+        writeReason(record, label, $('reasonEdit').value);
+      });
+      return button;
+    }));
+    if (document.activeElement !== $('reasonEdit')) {
+      $('reasonEdit').value = record.reason === BLANK_LABEL ? '' : record.reason;
+    }
+  }
+
+  function applyReasonEdit(selectedMethod, note) {
+    writeReason(reasonTargetRecord(), selectedMethod || method, note);
   }
 
   function statusTag(el, text, isActive) {
@@ -585,10 +750,33 @@
     $('short').textContent = stock ? '先賣後買' : '做空';
     $('next').hidden = terminal;
     $('observe').disabled = orderDisabled;
-    $('flatten').hidden = !position;
+    $('entryActions').hidden = Boolean(position);
+    $('positionActions').hidden = !position;
+    const openLegs = position?.legs.filter(leg => !leg.exit) || [];
     $('flatten').disabled = readOnly || !position || Boolean(pending);
+    $('moveBreakeven').disabled = readOnly || !position || Boolean(pending) ||
+      openLegs.every(leg => leg.stop === position.entry);
+    if (position && current && isNew(position)) {
+      const unreal = Execution.unrealized(position, current[4]);
+      const sign = unreal > 0 ? '+' : '';
+      const points = ((current[4] - position.entry) * position.direction);
+      $('flatten').textContent = `全部平倉：現在 ${unreal >= 0 ? '獲利' : '虧損'} ${sign}${shortMoney(points)} ${stock ? '元' : '點'}／${sign}${shortMoney(unreal)} ${product.currency}`;
+    } else {
+      $('flatten').textContent = '全部平倉';
+    }
+    $('stopMinus').disabled = $('stopPlus').disabled = $('targetMinus').disabled =
+      $('targetPlus').disabled = readOnly || !position || Boolean(pending) || !openLegs.length;
+    if (position && openLegs[0]) {
+      $('stopAdjustLabel').textContent = price(openLegs[0].stop, product);
+      $('targetAdjustLabel').textContent = price(openLegs[0].target, product);
+    } else {
+      $('stopAdjustLabel').textContent = '—';
+      $('targetAdjustLabel').textContent = '—';
+    }
     $('reason').disabled = orderDisabled;
-    $('methodButtons').querySelectorAll('button').forEach(button => { button.disabled = orderDisabled; });
+    const waitingFill = Boolean(pending);
+    $('pendingNext').hidden = !waitingFill || terminal || readOnly;
+    $('orderNext').disabled = readOnly || !waitingFill || !isRunning;
     statusTag($('orderState'), pending ? (pending.side ? '進場待成交' : '平倉待成交') :
       position ? (position.direction > 0 ? '持多單' : '持空單') : '空手', position || pending);
     const prepared = isRunning && !position && !pending ? preparedPlan() : null;
@@ -652,17 +840,42 @@
       ? `${shortMoney(risk.total ?? 0)} ${product.currency}`
       : (position ? '持倉中' : '—');
     const gate = $('orderGate');
+    const longIssue = isRunning ? stockOrderIssue(source, 1) : '';
+    const shortIssue = isRunning ? stockOrderIssue(source, -1) : '';
     if (!isRunning && !readOnly) {
       gate.hidden = false;
       gate.textContent = '請先按上方「開始練習」抽出一天行情，才能下單。';
-    } else if (isRunning && (position || pending)) {
+      if (!orderMessage) showOrderFeedback('');
+    } else if (isRunning && pending) {
       gate.hidden = false;
-      gate.textContent = pending ? '委託等待下一根開盤成交中。' : '目前有持倉。要出場請按「手動平倉」，或等停損／停利自動出場。';
+      const pendingText = pending.side
+        ? `已送出${pending.side > 0 ? '買' : '賣'}單，下一根 K 棒開盤成交。可按下方「下一根」，或上面的播放／下一根。` +
+          (blankLabel(pending.record?.reason) === BLANK_LABEL ? '理由可事後補填。' : '')
+        : '平倉單已送出，下一根 K 棒開盤成交。可按下方「下一根」。';
+      gate.textContent = pendingText;
+      showOrderFeedback(pendingText);
+    } else if (isRunning && position) {
+      gate.hidden = false;
+      gate.textContent = '目前有持倉。可用下方「全部平倉」，或等停損／停利自動出場；也可調整停損停利。';
+      const el = $('orderFeedback');
+      el.textContent = orderMessage;
+      el.hidden = !orderMessage;
+      el.classList.toggle('bad', orderMessageBad);
     } else if (isRunning && terminal) {
       gate.hidden = false;
       gate.textContent = '已到最後一根，無法再開新單。請按「完成回合」。';
+      if (!orderMessage) showOrderFeedback('已到最後一根，不能再開新單。', true);
+    } else if (isRunning && (longIssue || shortIssue)) {
+      gate.hidden = false;
+      gate.textContent = [longIssue, shortIssue].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i)
+        .join('｜') + '。若只是回放行情，仍可按播放／下一根查看。';
+      if (!orderMessage) showOrderFeedback(gate.textContent, true);
     } else {
       gate.hidden = true;
+      const el = $('orderFeedback');
+      el.textContent = orderMessage;
+      el.hidden = !orderMessage;
+      el.classList.toggle('bad', orderMessageBad);
     }
     renderCostPreview(prepared?.costs, symbol, product.currency);
     const quote = position || flatRecord;
@@ -685,9 +898,15 @@
       if (quote.mark?.uncoveredShort) $('position').append(node('p', '未含借券與強制回補費用', 'muted'));
       if (isNew(position) && current) $('position').append(node('p',
         `浮動損益 ${shortMoney(Execution.unrealized(position, current[4]))} ${product.currency}（扣費前）`, 'muted'));
+      const record = position?.record || flatRecord;
+      if (record) {
+        $('position').append(node('p',
+          `目前理由：${blankLabel(record.method)} · ${blankLabel(record.reason)}`, 'muted'));
+      }
     } else {
       $('position').replaceChildren();
     }
+    renderReasonEditor();
     const entries = coverage.filter(row => row.symbol === symbol);
     $('dataHint').textContent = source ? `行情來源 · ${source.source}` :
       entries.map(({ source: label, stats }) => stats.days ? `${label} · ${stats.days} 個交易日` : label).join(' ／ ');
@@ -842,14 +1061,27 @@
       ctx.fillText(price(last.c), right + 5, latestY);
 
       const position = offset ? null : active()?.position;
+      const pending = offset ? null : active()?.pending;
+      const levels = new Map();
       if (position) {
-        const levels = new Map([[position.entry, ['進場', '#9dbdfa']]]);
+        levels.set(position.entry, ['進場', '#9dbdfa']);
         position.legs.forEach((leg, i) => {
           if (!leg.exit) {
             levels.set(leg.stop, [leg.stop === position.entry ? '進場／保本' : `停損 ${i + 1}`, '#fb918a']);
             levels.set(leg.target, [`停利 ${i + 1}`, '#7fd9a7']);
           }
         });
+      } else if (pending?.side && pending.atm && last) {
+        const preview = E.enter(currentSymbol(), pending.side, { 0: last.t, 4: last.c }, pending.atm);
+        if (preview) {
+          levels.set(preview.entry, ['預計進場', '#9dbdfa']);
+          preview.legs.forEach((leg, i) => {
+            levels.set(leg.stop, [`預計停損 ${i + 1}`, '#fb918a']);
+            levels.set(leg.target, [`預計停利 ${i + 1}`, '#7fd9a7']);
+          });
+        }
+      }
+      if (levels.size) {
         ctx.setLineDash([6, 3]);
         let above = 0, below = 0;
         for (const [level, [label, tint]] of levels) {
@@ -861,6 +1093,12 @@
         }
         ctx.setLineDash([]);
       }
+      chartMetrics[slot] = last ? {
+        left, right, top, bottom, high, low,
+        priceAt: py => high - (py - top) / (bottom - top) * (high - low),
+        yAt: level => y(level),
+        levels: [...levels.keys()],
+      } : null;
 
       const pointer = hovered[slot];
       if (pointer && pointer.x >= left && pointer.x <= right && pointer.y <= bottom && pointer.y >= top) {
@@ -1106,33 +1344,121 @@
   }
 
   function decision(direction) {
-    if (readOnly || !running() || active().position || active().pending) return;
-    if (direction && atFinalBar()) return;
-    const issue = direction && stockOrderIssue(session(), direction);
-    if (issue) { notice(issue, true); return; }
-    const reason = $('reason').value.trim();
-    if (!reason || (direction && !method)) {
-      notice(!reason ? '請先寫下當下的理由。' : '請先選擇一種進場方式。', true);
+    if (readOnly || !running() || active().position || active().pending) {
+      if (!running()) {
+        showOrderFeedback('請先按「開始練習」抽出一天行情，才能下單。', true);
+        notice('請先按「開始練習」抽出一天行情，才能下單。', true);
+      } else if (active()?.pending) {
+        showOrderFeedback('上一筆委託還在等待下一根開盤成交。請先按「下一根」。', true);
+        notice('上一筆委託還在等待成交。', true);
+      } else if (active()?.position) {
+        showOrderFeedback('目前已有持倉。要出場請按「全部平倉」，或等停損／停利。', true);
+      }
       return;
     }
+    if (direction && atFinalBar()) {
+      showOrderFeedback('已到最後一根，不能再開新單。請按「完成回合」。', true);
+      notice('已到最後一根，無法再開新單。', true);
+      return;
+    }
+    const issue = direction && stockOrderIssue(session(), direction);
+    if (issue) {
+      showOrderFeedback(issue + '。可改回放，或換有資格的交易日／商品。', true);
+      notice(issue, true);
+      return;
+    }
+    const note = $('reason').value.trim();
+    // engine 要求 method ≤ 24 字且非空；下單時一律先寫「未填」，常用標籤改事後補選。
+    const selected = BLANK_LABEL;
+    const reason = blankLabel(note);
     const prepared = preparedPlan();
     if (direction) {
       const warning = [orderRisk(prepared.plan, direction).warning,
         costWarnings(prepared.costs?.find(item => item.direction === direction))].filter(Boolean).join('、');
       active().pending = { side: direction, atm: prepared.plan, rules: E.executionRules(settings(), currentSymbol()),
-        record: recordBase('trade', reason, method, prepared) };
+        record: recordBase('trade', reason, selected, prepared) };
       if (prepared.basePlan.auto && prepared.basePlan.costFloor) active().pending.basePlan = prepared.basePlan;
       active().lastTrade = null;
-      notice('市價單已送出，等待下一根開盤。' + (prepared.shortStop ? '停損低於振幅基準。' : '') +
+      active().lastObserve = null;
+      const sideLabel = direction > 0 ? '買' : '賣';
+      const message = `已送出${sideLabel}單，下一根 K 棒開盤成交。圖上會在成交後標出進場價、停損與停利。` +
+        (reason === BLANK_LABEL ? '理由可事後補填。' : '') +
+        (prepared.shortStop ? '停損低於振幅基準。' : '') +
         (prepared.sampleDays === 0 ? '同時刻歷史樣本不足，這筆列入試用。' : '') +
-        (warning ? `警告：${warning}。` : ''), Boolean(warning));
+        (warning ? `警告：${warning}。` : '');
+      notice(message, Boolean(warning));
+      showOrderFeedback(message, Boolean(warning));
     } else {
-      state.records.push(recordBase('observe', reason, '觀望', prepared));
+      const observeRecord = recordBase('observe', reason, '觀望', prepared);
+      state.records.push(observeRecord);
+      active().lastObserve = observeRecord;
       notice('已記錄觀望。');
+      showOrderFeedback(reason === BLANK_LABEL ? '已記下觀望（理由未填，可之後再補）。' : '已記下觀望。');
     }
     $('reason').value = '';
+    method = '';
     save();
     renderPractice();
+    if (direction) $('pendingNext').scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  function queueFlatten() {
+    if (readOnly || !running() || atFinalBar() || !active().position || active().pending) return;
+    const open = active().position.legs.filter(leg => !leg.exit);
+    if (!open.length) return;
+    active().pending = { end: false };
+    const message = '平倉單已送出，下一根 K 棒開盤成交（含滑價）。';
+    notice(message);
+    showOrderFeedback(message);
+    save();
+    renderPractice();
+    $('pendingNext').scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  function moveStopsToBreakeven() {
+    const position = active()?.position;
+    if (readOnly || !position || active().pending) return;
+    let changed = 0;
+    for (const leg of position.legs) {
+      if (leg.exit || leg.stop === position.entry) continue;
+      leg.stop = position.entry;
+      changed++;
+    }
+    if (!changed) {
+      showOrderFeedback('停損已在保本，不用再移。');
+      return;
+    }
+    notice('已把未平倉的停損移到進場價（保本）。');
+    showOrderFeedback('已移動停損到保本。下一根起依新停損判斷。');
+    save();
+    renderPractice();
+    scheduleCharts();
+  }
+
+  function nudgeOpenLevel(kind, direction) {
+    const position = active()?.position;
+    if (readOnly || !position || active().pending) return;
+    const product = currentProduct();
+    const tick = product.tick;
+    const open = position.legs.filter(leg => !leg.exit);
+    if (!open.length) return;
+    for (const leg of open) {
+      if (kind === 'stop') {
+        const next = Number((leg.stop + direction * tick).toFixed(product.decimals));
+        // 停損不可穿越進場價到獲利側反方向過頭；至少留在合理一側
+        if (position.direction > 0 && next >= leg.target) continue;
+        if (position.direction < 0 && next <= leg.target) continue;
+        leg.stop = next;
+      } else {
+        const next = Number((leg.target + direction * tick).toFixed(product.decimals));
+        if (position.direction > 0 && next <= leg.stop) continue;
+        if (position.direction < 0 && next >= leg.stop) continue;
+        leg.target = next;
+      }
+    }
+    save();
+    renderPractice();
+    scheduleCharts();
   }
 
   function liquidity(position, row, quantity, action) {
@@ -1657,19 +1983,22 @@
     });
     $('sample').textContent = targets.join(' ｜ ') + (records.length > formal.length ?
       ` ｜ 試用紀錄 ${num(records.length - formal.length)} 筆` : '');
-    const stopWords = new Set(['這個', '因為', '所以', '看到', '沒有', '目前', '已經', '可以', '一個', '我的', '我們']);
+    const stopWords = new Set(['這個', '因為', '所以', '看到', '沒有', '目前', '已經', '可以', '一個', '我的', '我們', '未填']);
     const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('zh-Hant-TW', { granularity: 'word' }) : null;
-    const tokens = r => [...new Set((segmenter ?
-      [...segmenter.segment(r.reason)].filter(word => word.isWordLike).map(word => word.segment.toLowerCase()) :
-      (r.reason.toLowerCase().match(/[\p{L}]{2,}/gu) || []))
-      .filter(word => word.length > 1 && /\p{L}/u.test(word) && !stopWords.has(word)))];
+    const tokens = r => {
+      if (blankLabel(r.reason) === BLANK_LABEL) return [BLANK_LABEL];
+      return [...new Set((segmenter ?
+        [...segmenter.segment(r.reason)].filter(word => word.isWordLike).map(word => word.segment.toLowerCase()) :
+        (r.reason.toLowerCase().match(/[\p{L}]{2,}/gu) || []))
+        .filter(word => word.length > 1 && /\p{L}/u.test(word) && !stopWords.has(word)))];
+    };
     const pct = n => trades.length ? `${(100 * n / trades.length).toFixed(0)}%` : '—';
     const empty = '完成一筆交易後顯示。';
     const hours = distributions(trades.map(r => r.time.slice(0, 2) + ':00')).sort((a, b) => a[0].localeCompare(b[0]));
     const market = trades.flatMap(r => Object.entries(r.market).map(([key, value]) =>
       `${r.period}K ${key} ${value} · ${action(r)}`));
     $('reviewCards').replaceChildren(
-      card('進場方式分布', distributions(trades.map(r => r.method)), empty),
+      card('進場方式分布', distributions(trades.map(r => blankLabel(r.method))), empty),
       card('進場時段 · 台北', hours, empty),
       card('理由關鍵詞 · 出手與觀望', distributions(formal.flatMap(tokens)).slice(0, 12)),
       card('依保護線出場 · 逐筆', trades.length ? [
@@ -1721,7 +2050,7 @@
     ])) : [tableRow(['—', '—', '—', '—', '—', '尚無結束回合'])]));
     $('records').replaceChildren(...(records.length ? records.slice().reverse().map(r => {
       const row = tableRow([r.day || '回合未揭露', `${r.symbol} · ${r.time}`, action(r),
-        r.type === 'trade' ? `${r.method} · ${r.reason}` : r.reason,
+        r.type === 'trade' ? `${blankLabel(r.method)} · ${blankLabel(r.reason)}` : blankLabel(r.reason),
         r.legs?.map(l => l.exit ? `${E.exitLabels[l.exit.reason]} ${l.exit.time}` : r.mark ? '鎖死未平倉' : '未平').join('／') || '—',
         [E.scenarioR(r), ...(r.ambiguous && r.alternate ? [E.scenarioR(r.alternate)] : [])]
           .map(value => Number.isFinite(value) ? shortMoney(value) : '—').join('／'),
@@ -1731,6 +2060,7 @@
       if (!E.isFormal(r)) row.children[2].append(' · 試用');
       if (r.drawNumber > 1 || r.crossRevealed) row.children[0].append(r.crossRevealed ? ' · 其他商品已揭露' : ' · 重複');
       if (r.warmupRevealed) row.children[0].append(' · 曾在暖機圖出現');
+      if (!readOnly) row.children[3].append(reasonEditorBlock(r, true));
       return row;
     }) : [tableRow(['—', '—', '—', '尚無練習紀錄', '—', '—'])]));
   }
@@ -1967,7 +2297,7 @@
       }
       const status = E.isFormal(r) ? (row.estimated ? ' · 含鎖死估值' : '') : ' · 試用';
       const line = tableRow([r.symbol + ' · ' + action(r) + status + (r.ambiguous ? ' · 順序不明' : ''),
-        [r.method, r.reason, row.version].filter(Boolean).join(' · '),
+        [blankLabel(r.method), blankLabel(r.reason), row.version].filter(Boolean).join(' · '),
         `${row.legs.length} ${unit}`, fill(r.entry, r.entryAt, row.entryPrecision, r.time),
         fill(row.exitPrice, row.exitAt, row.exitPrecision) + ' · ' +
           [...new Set(row.legs.map(leg => leg.reason))].join('／') +
@@ -1986,6 +2316,7 @@
       if (r.ambiguous && row.alternate?.settled) {
         line.lastChild.append(node('p', `先停利對照 · 淨損益 ${reportValue(row.alternate.net)} ${row.currency}`, 'muted'));
       }
+      if (!readOnly) line.children[1].append(reasonEditorBlock(r, true));
       return line;
     });
     $('performanceTrades').replaceChildren(...(rows.length ? rows :
@@ -2063,6 +2394,7 @@
         }
         const parsed = E.readBackup(text, format, settings());
         const before = state.records.length;
+        parsed.settings.capital = withCapitalDefaults(parsed.settings.capital);
         state = { settings: parsed.settings, records: E.mergeLedger(state.records, parsed.records),
           rounds: E.mergeLedger(state.rounds, parsed.rounds), active: null };
         save();
@@ -2097,6 +2429,7 @@
   document.querySelectorAll('[data-page]').forEach(button =>
     button.addEventListener('click', () => show(button.dataset.page)));
   $('draw').addEventListener('click', async () => {
+    if (document.body.dataset.busy === '1') return;
     document.body.dataset.busy = '1';
     try { await draw(); }
     finally { delete document.body.dataset.busy; }
@@ -2110,12 +2443,17 @@
   $('long').addEventListener('click', () => decision(1));
   $('short').addEventListener('click', () => decision(-1));
   $('observe').addEventListener('click', () => decision(0));
-  $('flatten').addEventListener('click', () => {
-    if (readOnly || !running() || atFinalBar() || !active().position || active().pending) return;
-    active().pending = { end: false };
-    notice('手動平倉已送出，等待下一根開盤。');
-    save();
-    renderPractice();
+  $('flatten').addEventListener('click', () => queueFlatten());
+  $('moveBreakeven').addEventListener('click', moveStopsToBreakeven);
+  $('stopMinus').addEventListener('click', () => nudgeOpenLevel('stop', -1));
+  $('stopPlus').addEventListener('click', () => nudgeOpenLevel('stop', 1));
+  $('targetMinus').addEventListener('click', () => nudgeOpenLevel('target', -1));
+  $('targetPlus').addEventListener('click', () => nudgeOpenLevel('target', 1));
+  $('orderNext').addEventListener('click', () => step());
+  $('saveReason').addEventListener('click', () => {
+    const pressed = [...$('reasonChips').querySelectorAll('button[aria-pressed="true"]')]
+      .map(button => button.textContent)[0] || method;
+    applyReasonEdit(pressed, $('reasonEdit').value);
   });
   $('preferences').addEventListener('submit', savePreferences);
   $('atmForm').addEventListener('submit', saveATM);
@@ -2161,9 +2499,61 @@
       const amount = { ArrowLeft: 12, ArrowRight: -12, End: -Infinity }[event.key];
       if (amount !== undefined && scroll(amount)) event.preventDefault();
     });
+    canvas.addEventListener('pointerdown', event => {
+      const metrics = chartMetrics[slot];
+      const position = active()?.position;
+      if (!metrics || !position || active()?.pending || readOnly || event.button) return;
+      let nearest = null;
+      let best = 14;
+      for (const level of metrics.levels) {
+        if (level === position.entry) continue;
+        const distance = Math.abs(metrics.yAt(level) - event.offsetY);
+        if (distance < best) {
+          best = distance;
+          nearest = level;
+        }
+      }
+      if (nearest == null) return;
+      const open = position.legs.filter(leg => !leg.exit);
+      const kind = open.some(leg => leg.stop === nearest) ? 'stop'
+        : open.some(leg => leg.target === nearest) ? 'target' : null;
+      if (!kind) return;
+      dragLevel = { slot, kind };
+      canvas.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    });
     canvas.addEventListener('pointermove', event => {
       hovered[slot] = { x: event.offsetX, y: event.offsetY };
+      if (dragLevel?.slot === slot) {
+        const metrics = chartMetrics[slot];
+        const position = active()?.position;
+        if (metrics && position) {
+          const product = currentProduct();
+          const raw = metrics.priceAt(event.offsetY);
+          const snapped = Number((Math.round(raw / product.tick) * product.tick).toFixed(product.decimals));
+          for (const leg of position.legs.filter(item => !item.exit)) {
+            if (dragLevel.kind === 'stop') {
+              if (position.direction > 0 && snapped >= leg.target) continue;
+              if (position.direction < 0 && snapped <= leg.target) continue;
+              leg.stop = snapped;
+            } else {
+              if (position.direction > 0 && snapped <= leg.stop) continue;
+              if (position.direction < 0 && snapped >= leg.stop) continue;
+              leg.target = snapped;
+            }
+          }
+          renderPractice();
+        }
+      }
       scheduleCharts();
+    });
+    canvas.addEventListener('pointerup', event => {
+      if (dragLevel?.slot === slot) {
+        dragLevel = null;
+        save();
+        renderPractice();
+        scheduleCharts();
+      }
     });
     canvas.addEventListener('pointerleave', () => {
       delete hovered[slot];

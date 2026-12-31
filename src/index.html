@@ -14,8 +14,8 @@
     <h2 id="guideTitle">怎麼練習一筆交易？</h2>
     <ol class="guide-steps">
       <li><strong>選商品</strong>，再按「開始練習」抽出一天歷史行情。</li>
-      <li>看圖，覺得有機會就填理由，按<strong>做多</strong>或<strong>做空</strong>。</li>
-      <li>停損／停利會自動幫忙出場；也可以按「手動平倉」自己出場。</li>
+      <li>看圖後直接按<strong>做多</strong>或<strong>做空</strong>；理由可以進場後再補。</li>
+      <li>停損／停利會自動幫忙出場；也可以按「全部平倉」自己出場。</li>
     </ol>
     <p class="guide-note">停損：價錢走到這裡就自動認賠出場，避免越賠越多。<br>停利：價錢走到這裡就自動獲利出場。</p>
     <div class="guide-actions">
@@ -141,25 +141,53 @@
           <p class="feynman">還沒下單時，這裡顯示的是距離，不是價位。<br>停損：虧到這裡就自動出場，避免越賠越多。<br>停利：賺到這裡就自動出場，把利潤鎖定。</p>
         </div>
 
-        <div class="order-notes">
-          <p class="order-notes-title">進場想法（必填）</p>
-          <fieldset class="order-fields">
-            <legend>這次用什麼想法進場？</legend>
-            <div class="method-buttons" id="methodButtons"></div>
-          </fieldset>
-          <label for="reason" class="reason-label">當下為什麼這樣做？（必填）</label>
-          <textarea id="reason" rows="3" maxlength="500" required placeholder="例如：價格站上均線後回檔，我想做多試試"></textarea>
+        <div class="order-notes" id="orderNotes">
+          <p class="order-notes-title">進場想法（選填，可事後補）</p>
+          <p class="muted order-notes-hint">來不及想也沒關係，先下單；成交後可在持倉區、練習明細或績效報表補理由。</p>
+          <label for="reason" class="reason-label">現在有想法的話先寫（選填）</label>
+          <textarea id="reason" rows="2" maxlength="500" placeholder="例如：站上均線後回檔，想做多試試"></textarea>
+          <p id="orderFieldHint" class="field-hint" hidden></p>
         </div>
 
         <div id="costPreview"></div>
-        <div class="order-actions">
+        <div class="order-actions" id="entryActions">
           <button type="button" id="long" class="buy">做多</button>
           <button type="button" id="short" class="sell">做空</button>
-          <button type="button" id="observe">先觀望，記下想法</button>
-          <button type="button" id="flatten" hidden>手動平倉</button>
+          <button type="button" id="observe">先觀望</button>
         </div>
+        <div class="position-actions" id="positionActions" hidden>
+          <button type="button" id="flatten" class="flatten-all">全部平倉</button>
+          <button type="button" id="moveBreakeven">移動停損到保本</button>
+          <div class="level-adjust" id="levelAdjust">
+            <div class="level-row">
+              <span>停損</span>
+              <button type="button" id="stopMinus" aria-label="停損靠近進場">−</button>
+              <strong id="stopAdjustLabel">—</strong>
+              <button type="button" id="stopPlus" aria-label="停損加寬">＋</button>
+            </div>
+            <div class="level-row">
+              <span>停利</span>
+              <button type="button" id="targetMinus" aria-label="停利縮小">−</button>
+              <strong id="targetAdjustLabel">—</strong>
+              <button type="button" id="targetPlus" aria-label="停利加大">＋</button>
+            </div>
+            <p class="muted level-drag-hint">桌機可在圖上拖曳停損／停利線</p>
+          </div>
+        </div>
+        <p id="orderFeedback" class="order-feedback" hidden></p>
         <p id="orderGate" class="order-gate" hidden>請先按上方「開始練習」抽出一天行情，才能下單。</p>
+        <div class="pending-next" id="pendingNext" hidden>
+          <button type="button" id="orderNext" class="primary">下一根（成交／更新）</button>
+          <p class="muted">市價單會在下一根 K 棒開盤才成交。</p>
+        </div>
         <div id="position"></div>
+        <div class="reason-editor" id="reasonEditor" hidden>
+          <p class="order-notes-title">補填這筆理由</p>
+          <div class="method-buttons" id="reasonChips"></div>
+          <label for="reasonEdit" class="reason-label">補充說明（選填）</label>
+          <textarea id="reasonEdit" rows="2" maxlength="500" placeholder="可再打字補充"></textarea>
+          <button type="button" id="saveReason" class="primary">儲存理由</button>
+        </div>
 
         <p class="muted" id="planHint"></p>
         <p class="muted" id="orderRisk"></p>
