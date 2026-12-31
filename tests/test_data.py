@@ -113,6 +113,20 @@ class DataTests(unittest.TestCase):
         app.main(["--build-only"])
         self.assertEqual(db_path.read_bytes(), before)
 
+    def test_build_only_keeps_prior_fetch_status(self):
+        status_path = app.DATA / "ci_status.json"
+        previous = status_path.read_text(encoding="utf-8") if status_path.exists() else None
+        try:
+            status_path.write_text(json.dumps({"failed_symbols": ["6488"], "fetch_ok": True}), encoding="utf-8")
+            app.main(["--build-only"])
+            kept = json.loads(status_path.read_text(encoding="utf-8"))
+            self.assertEqual(kept["failed_symbols"], ["6488"])
+        finally:
+            if previous is None:
+                status_path.unlink(missing_ok=True)
+            else:
+                status_path.write_text(previous, encoding="utf-8")
+
     def test_tx_official_archive_and_roll(self):
         self.require_raw("Daily_2026_12_16.zip", "Daily_2026_12_17.zip")
         file = app.RAW / "Daily_2026_12_16.zip"

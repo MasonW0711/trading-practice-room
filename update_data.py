@@ -890,7 +890,10 @@ def main(argv=None):
         )
     if args.build_only and file_digest(db_path) != before_db:
         raise SystemExit("build-only 改動了行情庫，已中止")
-    atomic(DATA / "ci_status.json", (json.dumps(status, ensure_ascii=False, indent=2) + "\n").encode())
+    status_path = DATA / "ci_status.json"
+    # 同一輪稍後的 build-only 不可蓋掉剛剛抓取寫下的失敗商品。
+    if not (args.build_only and status_path.exists()):
+        atomic(status_path, (json.dumps(status, ensure_ascii=False, indent=2) + "\n").encode())
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     if args.ci and not args.build_only and not fetch_ok:
         raise SystemExit(2)
