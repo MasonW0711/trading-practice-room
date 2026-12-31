@@ -256,6 +256,8 @@ class DataTests(unittest.TestCase):
         report = json.loads((app.DATA / "coverage.json").read_text())
         path = app.HTML_OUTPUT
         if not path.is_file():
+            path = app.HTML_ALIAS
+        if not path.is_file():
             self.skipTest("缺少打包成品 index.html")
         content = path.read_text(encoding="utf-8")
         self.assertEqual(path.stat().st_size, report["html_bytes"])
