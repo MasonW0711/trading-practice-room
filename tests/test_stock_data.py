@@ -11,6 +11,11 @@ import update_data as app
 
 
 class StockDataTests(unittest.TestCase):
+    def require_stock_raw(self, *names):
+        missing = [name for name in names if not (app.RAW / "stocks" / name).is_file()]
+        if missing:
+            self.skipTest("缺少本機台股 raw 快取：" + ", ".join(missing))
+
     def test_catalog_persists_custom_symbols_and_packages_empty_rows(self):
         with closing(sqlite3.connect(":memory:")) as db:
             db.executescript(app.SCHEMA + stocks.SCHEMA)
@@ -31,6 +36,8 @@ class StockDataTests(unittest.TestCase):
     def test_verified_archive_and_official_companions(self):
         day = "2026-12-30"
         raw = app.RAW / "stocks"
+        if not raw.is_dir() or not any(raw.glob("*.json")):
+            self.skipTest("缺少本機台股 raw 快取目錄")
         official = stocks.official_data(raw.glob("*.json"), stocks.DEFAULTS)
         listed = stocks.metadata("2330", "TW", day, official, False)
         self.assertEqual(listed["limits"], dict(up=2350.0, down=1930.0, settlement=2140.0,
@@ -60,6 +67,7 @@ class StockDataTests(unittest.TestCase):
     def test_retains_auction_only_with_a_matching_positive_volume_source_row(self):
         raw = app.RAW / "stocks"
         day = "2026-12-30"
+        self.require_stock_raw(f"twse_daily_{day}.json")
         end = stocks.clock_minute(date.fromisoformat(day), time(13, 30))
         start = end - 270
         meta = dict(symbol="2330.TW", currency="TWD", dataGranularity="1m",
@@ -129,6 +137,7 @@ class StockDataTests(unittest.TestCase):
     def test_opening_price_only_survives_reimport_and_closing_wait_does_not_count_as_missing(self):
         raw = app.RAW / "stocks"
         day = "2026-12-30"
+        self.require_stock_raw(f"twse_daily_{day}.json", f"twse_limits_{day}.json")
         taipei_day = date.fromisoformat(day)
         start = stocks.clock_minute(taipei_day, time(9))
         end = stocks.clock_minute(taipei_day, time(13, 30))
@@ -198,7 +207,9 @@ class StockDataTests(unittest.TestCase):
 
     def test_provider_errors_and_empty_result_are_distinct(self):
         raw = app.RAW / "stocks"
-        rejected = next(raw.glob("Yahoo_2330.TW_1796054400_1796227200_query1_*.json"))
+        rejected = next(raw.glob("Yahoo_2330.TW_1796054400_1796227200_query1_*.json"), None)
+        if rejected is None:
+            self.skipTest("缺少 Yahoo 拒絕回應的台股 raw 快取")
         self.assertIn("within the last 30 days", stocks.yahoo_bars(
             rejected.read_bytes(), "2330", "TW", (1796054400, 1796227200))[1]["detail"])
         empty = b'{"chart":{"result":[],"error":null}}'

@@ -1,5 +1,9 @@
 data/raw/
+data/ci_status.json
+data/source_probe.json
+data/changed.flag
 tmp/
 __pycache__/
 *.pyc
 node_modules/
+手單練習室_v1_20261231.html

@@ -1,0 +1,140 @@
+name: Update market data
+
+on:
+  schedule:
+    # 台灣時間週一至週五 16:00（台股／台指日盤收盤後，官方資料較齊）
+    - cron: "0 8 * * 1-5"
+    # 台灣時間週二至週六 06:30（對應美東前一日 17:00 電子盤收盤後）
+    - cron: "30 22 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      build_only:
+        description: "只重打包，不抓線上行情"
+        type: boolean
+        default: false
+
+concurrency:
+  group: update-market-data
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install jsdom for DOM workflow tests
+        run: |
+          mkdir -p tmp/test-node
+          npm install --prefix tmp/test-node jsdom@24
+
+      - name: Probe public data sources
+        run: python3 - <<'PY'
+        import json, re, subprocess, urllib.error
+        from pathlib import Path
+
+        probes = {
+            "taifex_list": "https://www.taifex.com.tw/cht/3/dlFutPrevious30DaysSalesData",
+            "yahoo_nq": "https://query1.finance.yahoo.com/v8/finance/chart/NQ=F?interval=1m&range=7d",
+            "yahoo_2330": "https://query1.finance.yahoo.com/v8/finance/chart/2330.TW?interval=1m&range=5d",
+            "twse_daytrade": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261230&selectType=All&response=json",
+            "tpex_daytrade": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F30&response=json",
+            "twse_limits": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261230&response=json",
+        }
+        results = {}
+        failed = []
+        for name, url in probes.items():
+            try:
+                raw = subprocess.check_output(
+                    ["curl", "-q", "-sSL", "--fail-with-body", "--max-time", "25", "-A", "Mozilla/5.0", url],
+                    stderr=subprocess.PIPE,
+                )
+                results[name] = {"ok": True, "bytes": len(raw)}
+                if name == "taifex_list":
+                    links = re.findall(r"Daily_\d{4}_\d{2}_\d{2}\.zip", raw.decode("utf-8", "replace"))
+                    results[name]["zip_links"] = len(dict.fromkeys(links))
+                    if results[name]["zip_links"] < 1:
+                        failed.append(name)
+                if name.startswith("yahoo_") and b'"timestamp"' not in raw and b'"timestamp":[' not in raw:
+                    # range 回應仍可能是空陣列；至少要能連上且非封鎖頁
+                    if b"Too Many Requests" in raw or b"Unauthorized" in raw:
+                        failed.append(name)
+                if name.endswith("daytrade") or name.endswith("limits"):
+                    if b'"stat":"OK"' not in raw and b'"tables"' not in raw:
+                        failed.append(name)
+            except subprocess.CalledProcessError as exc:
+                results[name] = {
+                    "ok": False,
+                    "detail": (exc.stderr or exc.output or b"").decode("utf-8", "replace")[-300:],
+                }
+                failed.append(name)
+        Path("data").mkdir(exist_ok=True)
+        Path("data/source_probe.json").write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n")
+        print(json.dumps(results, ensure_ascii=False, indent=2))
+        if failed:
+            raise SystemExit(f"來源探測失敗：{', '.join(failed)}")
+        PY
+
+      - name: Download, merge, prune, and rebuild HTML
+        id: update
+        run: |
+          mkdir -p data/raw tmp
+          if [ "${{ github.event.inputs.build_only }}" = "true" ]; then
+            python3 -B update_data.py --ci --build-only --db-days 60 --html-days 45
+          else
+            python3 -B update_data.py --ci --db-days 60 --html-days 45
+          fi
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          status = json.loads(Path("data/ci_status.json").read_text())
+          print(json.dumps(status, ensure_ascii=False, indent=2))
+          if not status.get("fetch_ok", True):
+              raise SystemExit("抓取失敗，保留既有網頁不推送")
+          Path("data/changed.flag").write_text("1\n" if status.get("changed") else "0\n")
+          PY
+
+      - name: Run unit tests
+        run: |
+          node --test tests/engine.test.cjs tests/execution.test.cjs tests/performance.test.cjs
+          python3 -B -m unittest discover -s tests -p 'test_*.py' -v
+          node tests/workflow.cjs
+
+      - name: Commit and push if data changed
+        run: |
+          if [ "$(cat data/changed.flag)" != "1" ]; then
+            echo "沒有新行情，略過 commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html data/market.sqlite3 data/coverage.json data/stock_download.json
+          if git diff --cached --quiet; then
+            echo "暫存區沒有差異，略過 commit"
+            exit 0
+          fi
+          SIZE=$(wc -c < index.html)
+          if [ "$SIZE" -ge 20000000 ]; then
+            echo "index.html 超過 20MB（$SIZE），中止推送"
+            exit 1
+          fi
+          DAY=$(TZ=Asia/Taipei date +%F)
+          git commit -m "chore: 自動更新行情資料 ${DAY}"
+          git push

@@ -6,7 +6,7 @@ const E = require('../src/engine.js');
 const { build } = require('../src/performance.js');
 
 const root = path.resolve(__dirname, '..');
-const html = path.join(root, '手單練習室_v1_20261231.html');
+const html = path.join(root, 'index.html');
 const tmp = path.join(root, 'tmp');
 const fileUrl = pathToFileURL(html).href;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));

@@ -1,5 +1,5 @@
 {
-  "html_bytes": 12183103,
+  "html_bytes": 12182939,
   "html_days_limit": 45,
   "database_days": {
     "0050": 20,
@@ -26,6 +26,8 @@
     "NQ": 7,
     "TX": 30
   },
+  "db_days_limit": 60,
+  "pruned_days": {},
   "symbols": {
     "NQ": {
       "source": "Yahoo Finance NQ=F",
@@ -82,7 +84,7 @@
       "missing_between": 323,
       "zero_volume": 0,
       "tick_minutes": 33562,
-      "limit_sessions": 59
+      "limit_sessions": 57
     },
     "0050": {
       "source": "Yahoo Finance 0050.TW",

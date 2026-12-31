@@ -17,6 +17,11 @@ import update_data as app
 
 
 class DataTests(unittest.TestCase):
+    def require_raw(self, *names):
+        missing = [name for name in names if not (app.RAW / name).is_file()]
+        if missing:
+            self.skipTest("缺少本機 raw 快取：" + ", ".join(missing))
+
     def test_known_tick_aggregation(self):
         ticks = [(2, 1, 103, 8), (1, 3, 104, 2), (1, 0, 100, 3), (1, 3, 102, 1), (1, 10, 99, 4)]
         self.assertEqual(app.aggregate_tx(ticks), [[1, 100, 104, 99, 99, 10], [2, 103, 103, 103, 103, 8]])
@@ -27,7 +32,26 @@ class DataTests(unittest.TestCase):
         self.assertEqual(app.aggregate_tx(ticks, paths), [[1, 100, 230, 99, 100, 20]])
         self.assertEqual(bytes(paths[1]), bytes([0, 0, 3, 132, 2, 0, 133, 2, 57, 2]))
 
+    def test_prune_keeps_recent_days_only(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.executescript(app.SCHEMA)
+            rows = []
+            for offset, day in enumerate(("2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04")):
+                key = f"{day}/電子盤"
+                rows.append(("NQ", key, day, "電子盤", 100 + offset, 200 + offset, "", "test"))
+                db.execute("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?)", rows[-1])
+                db.execute("INSERT INTO minute_bars VALUES (?,?,?,?,?,?,?,?)",
+                           ("NQ", key, 100 + offset, 1, 1, 1, 1, 1))
+            removed = app.prune(db, 2)
+            self.assertEqual(removed, {"NQ": 2})
+            self.assertEqual(
+                [row[0] for row in db.execute("SELECT day FROM sessions ORDER BY day")],
+                ["2026-01-03", "2026-01-04"],
+            )
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM minute_bars").fetchone()[0], 2)
+
     def test_tx_official_archive_and_roll(self):
+        self.require_raw("Daily_2026_12_16.zip", "Daily_2026_12_17.zip")
         file = app.RAW / "Daily_2026_12_16.zip"
         self.assertTrue(file.is_file())
         sessions = {row[1]: row for row in app.tx_sessions(file, file.read_bytes())}
@@ -52,6 +76,7 @@ class DataTests(unittest.TestCase):
         self.assertTrue(all(row[4] == "202701" for row in by_volume))
 
     def test_yahoo_real_raw_is_minute_data_and_excludes_unfinished_day(self):
+        self.require_raw(*(f"Yahoo_{symbol}_20261231_7d.json" for symbol in ("NQ", "ES", "CL", "GC")))
         for symbol in ("NQ", "ES", "CL", "GC"):
             with self.subTest(symbol=symbol):
                 path = app.RAW / f"Yahoo_{symbol}_20261231_7d.json"
@@ -82,6 +107,7 @@ class DataTests(unittest.TestCase):
                     self.assertEqual(datetime.fromtimestamp(current[0], app.NY).time(), time(18))
 
     def test_yahoo_segment_ingest_keeps_final_candle_and_existing_days(self):
+        self.require_raw("Yahoo_NQ_20261231_7d.json")
         raw = (app.RAW / "Yahoo_NQ_20261231_7d.json").read_bytes()
         days = (date(2026, 12, 29), date(2026, 12, 30))
         seconds = lambda day, clock: app.minute_for(day, clock, app.NY) * 60
@@ -105,6 +131,7 @@ class DataTests(unittest.TestCase):
                     self.assertEqual(rows, [(day.isoformat(), seconds(day, time(16, 59)) // 60) for day in days[:index]])
 
     def test_yahoo_preserves_raw_empty_and_rejected_segments_without_importing_them(self):
+        self.require_raw("Yahoo_NQ_20261231_7d.json")
         chart = json.loads((app.RAW / "Yahoo_NQ_20261231_7d.json").read_bytes())
         chart["chart"]["result"][0].pop("timestamp")
         chart["chart"]["result"][0]["indicators"] = {}
@@ -133,10 +160,12 @@ class DataTests(unittest.TestCase):
 
     def test_offline_bundle_matches_database_and_report(self):
         report = json.loads((app.DATA / "coverage.json").read_text())
-        path = app.ROOT / "手單練習室_v1_20261231.html"
-        content = path.read_text()
+        path = app.HTML_OUTPUT
+        if not path.is_file():
+            self.skipTest("缺少打包成品 index.html")
+        content = path.read_text(encoding="utf-8")
         self.assertEqual(path.stat().st_size, report["html_bytes"])
-        self.assertLess(path.stat().st_size, 20_000_000)
+        self.assertLess(path.stat().st_size, app.HTML_SIZE_LIMIT)
         self.assertNotRegex(content, r'''(?i)\b(?:src|href|srcset|poster|action)\s*=\s*["']?(?:https?:)?//''')
         self.assertNotRegex(content, r"(?i)@import\b|\burl\([^)]*(?:https?:)?//")
         self.assertNotRegex(content, r"\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\s*\(")
@@ -147,6 +176,8 @@ class DataTests(unittest.TestCase):
             rebuilt_data, rebuilt_html = app.package(db, report["html_days_limit"])
             self.assertEqual(data, rebuilt_data)
             self.assertEqual(path.read_bytes(), rebuilt_html)
+            if app.HTML_ALIAS.is_file():
+                self.assertEqual(app.HTML_ALIAS.read_bytes(), rebuilt_html)
         for symbol, sessions in data.items():
             self.assertTrue(sessions)
             for field, value in app.quality(sessions, stock=symbol not in app.TICKS).items():
@@ -154,7 +185,7 @@ class DataTests(unittest.TestCase):
         self.assertEqual(report["symbols"]["TX"]["tick_minutes"], report["symbols"]["TX"]["bars"])
         for session in data["TX"]:
             self.assertEqual(len(session["ticks"]), len(session["rows"]))
-            self.assertTrue(all(b64decode(path) for path in session["ticks"]))
+            self.assertTrue(all(b64decode(tick) for tick in session["ticks"]))
         locked_day = next((s for s in data["TX"] if s["day"] == "2026-11-24" and s["section"] == "日盤"), None)
         if locked_day and locked_day["contract"] == "202612":
             self.assertEqual(locked_day["limits"], {"up": 40324, "down": 32994, "settlement": 36659,

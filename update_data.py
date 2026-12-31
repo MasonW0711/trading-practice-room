@@ -24,6 +24,12 @@ ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 RAW = DATA / "raw"
 TMP = ROOT / "tmp"
+HTML_OUTPUT = ROOT / "index.html"
+# 本機雙擊用別名；GitHub Pages 讀的是 index.html。
+HTML_ALIAS = ROOT / "手單練習室_v1_20261231.html"
+DEFAULT_HTML_DAYS = 45
+DEFAULT_DB_DAYS = 60
+HTML_SIZE_LIMIT = 20_000_000
 TAIPEI = ZoneInfo("Asia/Taipei")
 NY = ZoneInfo("America/New_York")
 TAIFEX = "https://www.taifex.com.tw/cht/3/dlFutPrevious30DaysSalesData"
@@ -230,20 +236,21 @@ def download():
     windows = list(yahoo_windows(now))
     result = {}
     for symbol in YAHOO_SYMBOLS:
-        segments = [fetch_yahoo(symbol, now, window) for window in windows]
-        result[symbol] = {"segments": segments}
-        if segments[0]["status"] != "ok":
-            attempts = []
-            for range_value in ("192h", "8d", "7d"):
-                attempts.append(fetch_yahoo(symbol, now, range_value=range_value))
-                if attempts[-1]["status"] == "ok":
-                    break
-            result[symbol]["fallback_attempts"] = attempts
-            result[symbol]["fallback"] = attempts[-1]
-        failed = sum(segment["status"] != "ok" for segment in segments)
-        if failed:
-            warnings.append(f"{symbol}：{failed}/{len(segments)} 個 Yahoo 日期區間未取得已結束的 1 分 K，既有行情保留。詳見 yahoo_download。")
-        if result[symbol].get("fallback", {}).get("status") not in (None, "ok"):
+        # Yahoo 期貨 1 分 K 對 period1/period2 常回空陣列，先用 range 拿近端再補區間。
+        attempts = []
+        fallback = None
+        for range_value in ("192h", "8d", "7d"):
+            attempts.append(fetch_yahoo(symbol, now, range_value=range_value))
+            if attempts[-1]["status"] == "ok":
+                fallback = attempts[-1]
+                break
+        segments = []
+        if fallback is None:
+            segments = [fetch_yahoo(symbol, now, window) for window in windows]
+        result[symbol] = {"segments": segments, "fallback_attempts": attempts, "fallback": fallback or {}}
+        if fallback is None:
+            failed = sum(segment["status"] != "ok" for segment in segments) or len(windows)
+            warnings.append(f"{symbol}：{failed}/{len(windows)} 個 Yahoo 日期區間未取得已結束的 1 分 K，既有行情保留。詳見 yahoo_download。")
             warnings.append(f"{symbol}：Yahoo 近 192 小時／8 日／7 日備援也未取得已結束的 1 分 K。")
     return warnings, {"checked_at": now.isoformat(timespec="seconds"), "symbols": result}
 
@@ -492,6 +499,60 @@ def import_raw(db, tx_roll="near"):
     return warnings
 
 
+def prune(db, keep_days):
+    """只保留各商品最近 keep_days 個交易日，避免 SQLite／網頁隨時間無限膨脹。"""
+    removed = {}
+    with db:
+        symbols = [row[0] for row in db.execute("SELECT DISTINCT symbol FROM sessions")]
+        for symbol in symbols:
+            days = [row[0] for row in db.execute(
+                "SELECT DISTINCT day FROM sessions WHERE symbol=? ORDER BY day DESC", (symbol,))]
+            drop = days[keep_days:]
+            if not drop:
+                continue
+            removed[symbol] = len(drop)
+            placeholders = ",".join("?" * len(drop))
+            params = (symbol, *drop)
+            db.execute(
+                f"DELETE FROM tx_paths WHERE symbol=? AND session IN "
+                f"(SELECT id FROM sessions WHERE symbol=? AND day IN ({placeholders}))",
+                (symbol, *params),
+            )
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='stock_meta'").fetchone():
+                db.execute(
+                    f"DELETE FROM stock_meta WHERE symbol=? AND session IN "
+                    f"(SELECT id FROM sessions WHERE symbol=? AND day IN ({placeholders}))",
+                    (symbol, *params),
+                )
+            db.execute(
+                f"DELETE FROM minute_bars WHERE symbol=? AND session IN "
+                f"(SELECT id FROM sessions WHERE symbol=? AND day IN ({placeholders}))",
+                (symbol, *params),
+            )
+            db.execute(f"DELETE FROM sessions WHERE symbol=? AND day IN ({placeholders})", params)
+        kept_days = {row[0] for row in db.execute("SELECT DISTINCT day FROM sessions")}
+        if kept_days:
+            db.execute("DELETE FROM tx_settlements WHERE day < ?", (min(kept_days),))
+    return removed
+
+
+def fingerprint(db):
+    """用來判斷本次更新有沒有真的寫進新行情。"""
+    return {
+        "sessions": db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0],
+        "bars": db.execute("SELECT COUNT(*) FROM minute_bars").fetchone()[0],
+        "imports": db.execute("SELECT COUNT(*) FROM imports").fetchone()[0],
+        "days": dict(db.execute("SELECT symbol, COUNT(DISTINCT day) FROM sessions GROUP BY symbol")),
+        "latest": dict(db.execute("SELECT symbol, MAX(day) FROM sessions GROUP BY symbol")),
+    }
+
+
+def write_html(html):
+    atomic(HTML_OUTPUT, html)
+    # 本機雙擊用別名，不進 git（與 index.html 內容相同，避免重複佔空間）。
+    atomic(HTML_ALIAS, html)
+
+
 def package(db, day_limit):
     data = {}
     stocks = stock_data.catalog(db)
@@ -590,32 +651,68 @@ def stock_quality(sessions):
     )
 
 
-def main():
+def download_ok(yahoo_download, stock_download):
+    """至少有一個期貨 Yahoo 近端成功，或期交所／台股官方有可用結果。"""
+    symbols = (yahoo_download or {}).get("symbols") or {}
+    yahoo_ok = any(
+        any(segment.get("status") == "ok" for segment in info.get("segments") or [])
+        or (info.get("fallback") or {}).get("status") == "ok"
+        for info in symbols.values()
+    )
+    tx_zips = list(RAW.glob("Daily_*.zip")) if RAW.exists() else []
+    stock_ok = False
+    if stock_download:
+        for attempts in (stock_download.get("yahoo") or {}).values():
+            for batch in attempts:
+                if any(item.get("status") == "ok" for item in batch):
+                    stock_ok = True
+                    break
+            if stock_ok:
+                break
+        official = stock_download.get("official") or {}
+        for rows in official.values():
+            if any(item.get("status") == "ok" for item in rows):
+                stock_ok = True
+                break
+    return yahoo_ok or bool(tx_zips) or stock_ok
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-only", action="store_true", help="離線讀取本機原始檔與行情庫")
-    parser.add_argument("--html-days", type=int, default=45, help="每項商品最多內嵌最近幾個交易日（預設 45）")
+    parser.add_argument("--html-days", type=int, default=DEFAULT_HTML_DAYS,
+                        help=f"每項商品最多內嵌最近幾個交易日（預設 {DEFAULT_HTML_DAYS}）")
+    parser.add_argument("--db-days", type=int, default=DEFAULT_DB_DAYS,
+                        help=f"SQLite 各商品最多保留幾個交易日（預設 {DEFAULT_DB_DAYS}）")
     parser.add_argument("--tx-roll", choices=("near", "volume"),
                         help="台指期取近月或前一日盤成交量最大的合約（預設近月）")
     parser.add_argument("--stock", action="append", default=[], metavar="代號",
                         help="追加台股代號（可重複指定，例 3008 或 3081.TWO）")
     parser.add_argument("--stocks-only", action="store_true", help="線上僅更新台股，沿用既有期貨資料")
-    args = parser.parse_args()
+    parser.add_argument("--ci", action="store_true",
+                        help="CI 模式：抓取全面失敗時以非 0 結束；結果另寫 data/ci_status.json")
+    args = parser.parse_args(argv)
     if args.html_days < 1:
         parser.error("--html-days 必須大於 0")
-    for directory in (RAW, TMP):
+    if args.db_days < 1:
+        parser.error("--db-days 必須大於 0")
+    for directory in (RAW, TMP, DATA):
         directory.mkdir(parents=True, exist_ok=True)
     coverage_path = DATA / "coverage.json"
     previous = json.loads(coverage_path.read_text(encoding="utf-8")) if coverage_path.exists() else {}
     tx_roll = args.tx_roll or previous.get("tx_roll", "near")
+    stock_download = None
     if args.build_only or args.stocks_only:
         warnings, yahoo_download = list(previous.get("warnings", [])), previous.get("yahoo_download", {})
     else:
         warnings, yahoo_download = download()
     stock_download_path = DATA / "stock_download.json"
-    with closing(sqlite3.connect(DATA / "market.sqlite3", timeout=30)) as db, db:
+    status = {"changed": False, "fetch_ok": True, "pruned": {}, "html_bytes": 0}
+    with closing(sqlite3.connect(DATA / "market.sqlite3", timeout=30)) as db:
         db.execute("PRAGMA foreign_keys=ON")
         db.executescript(SCHEMA)
         db.executescript(stock_data.SCHEMA)
+        before = fingerprint(db)
         try:
             stock_data.register(db, args.stock)
         except ValueError as exc:
@@ -623,14 +720,19 @@ def main():
         if not args.build_only:
             stock_download = stock_data.download(RAW / "stocks", db, datetime.now(TAIPEI), atomic)
             atomic(stock_download_path, (json.dumps(stock_download, ensure_ascii=False, indent=2) + "\n").encode())
+        elif stock_download_path.exists():
+            stock_download = json.loads(stock_download_path.read_text(encoding="utf-8"))
         warnings.extend(import_raw(db, tx_roll))
         stock_data.import_stocks(db, RAW / "stocks")
-        db.execute("BEGIN IMMEDIATE")
+        pruned = prune(db, args.db_days)
+        if pruned:
+            db.execute("VACUUM")
+        after = fingerprint(db)
         warnings = list(dict.fromkeys(warnings))
         day_limit = args.html_days
         while True:
             data, html = package(db, day_limit)
-            if len(html) <= 20_000_000 or day_limit == 1:
+            if len(html) <= HTML_SIZE_LIMIT or day_limit == 1:
                 break
             day_limit = max(1, day_limit * 4 // 5)
         stocks = stock_data.catalog(db)
@@ -644,14 +746,34 @@ def main():
         report["TX"].update(tick_minutes=sum(bool(row) for s in data["TX"] for row in s["ticks"]),
                             limit_sessions=sum("limits" in s for s in data["TX"]))
         totals = dict(db.execute("SELECT symbol, COUNT(DISTINCT day) FROM sessions GROUP BY symbol"))
-        output = ROOT / "手單練習室_v1_20261231.html"
-        atomic(output, html)
-        summary = dict(html_bytes=len(html), html_days_limit=day_limit, database_days=totals,
-                       symbols=report, warnings=warnings, yahoo_download=yahoo_download, tx_roll=tx_roll)
+        write_html(html)
+        summary = dict(
+            html_bytes=len(html), html_days_limit=day_limit, database_days=totals,
+            db_days_limit=args.db_days, pruned_days=pruned, symbols=report,
+            warnings=warnings, yahoo_download=yahoo_download, tx_roll=tx_roll,
+        )
         if stock_download_path.exists():
             summary["stock_download_file"] = stock_download_path.name
         atomic(coverage_path, (json.dumps(summary, ensure_ascii=False, indent=2) + "\n").encode())
+        fetch_ok = True if args.build_only else download_ok(yahoo_download, stock_download)
+        changed = before != after or not HTML_OUTPUT.exists() or HTML_OUTPUT.stat().st_size != len(html)
+        # 打包後再比一次成品，避免只改 coverage 卻行情完全沒變仍推空更新。
+        previous_bytes = previous.get("html_bytes")
+        content_changed = previous_bytes != len(html) or before != after
+        status.update(
+            changed=bool(content_changed),
+            fetch_ok=bool(fetch_ok),
+            pruned=pruned,
+            html_bytes=len(html),
+            database_days=totals,
+            before=before,
+            after=after,
+        )
+    atomic(DATA / "ci_status.json", (json.dumps(status, ensure_ascii=False, indent=2) + "\n").encode())
     print(json.dumps(summary, ensure_ascii=False, indent=2))
+    if args.ci and not args.build_only and not fetch_ok:
+        raise SystemExit(2)
+    return status
 
 
 if __name__ == "__main__":
