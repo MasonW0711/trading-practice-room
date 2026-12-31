@@ -351,7 +351,8 @@ def metadata(code, suffix, day, official, has_auction):
         twse_days = official.get(("twse", "daily"), {})
         previous_days = [known for known in daily.keys() | twse_days.keys() if known < day]
         reference_day = max(previous_days, default=None)
-        if reference_day:
+        # 櫃買漲跌停來自前一交易日的次日欄。前一日日行情缺失時，不可改用更早一天。
+        if reference_day in daily:
             bounds = daily.get(reference_day, {}).get(code, {}).get("nextLimits", {})
         bound_source = f'{SOURCES[source]["daily"]} 次日欄'
     up, reference, down = (bounds.get(k) for k in ("up", "reference", "down"))
@@ -474,7 +475,7 @@ def import_stocks(db, raw_dir):
                         details[field] = old[field]
             elif previous_meta and "limits" not in details:
                 old = json.loads(previous_meta[0])
-                if "limits" in old and source == "tpex" and not any(known < day for known in daily):
+                if "limits" in old:
                     details["limits"] = old["limits"]
             db.execute("INSERT INTO stock_meta VALUES (?,?,?) ON CONFLICT(symbol,session) "
                        "DO UPDATE SET metadata=excluded.metadata",

@@ -237,6 +237,54 @@ class StockDataTests(unittest.TestCase):
             self.assertEqual(after["limits"], before["limits"])
             self.assertEqual(after.get("officialDayVolume"), before.get("officialDayVolume"))
 
+    def test_missing_previous_tpex_daily_keeps_next_day_limits(self):
+        def daily_file(day, close, nxt):
+            fields = ["代號", "名稱", "收盤", "開盤", "成交股數", "次日 漲停價", "次日 參考價", "次日 跌停價"]
+            row = ["6488", "環球晶", str(close), str(close), "1000", str(nxt[0]), str(nxt[1]), str(nxt[2])]
+            return json.dumps(dict(stat="ok", date=day.replace("-", ""),
+                                   tables=[dict(fields=fields, data=[row])])).encode()
+
+        def twse_daily_file(day):
+            fields = ["證券代號", "證券名稱", "收盤價", "開盤價", "成交股數"]
+            row = ["2330", "台積電", "100", "100", "1000"]
+            return json.dumps(dict(stat="ok", date=day.replace("-", ""),
+                                   tables=[dict(fields=fields, data=[row])])).encode()
+
+        def yahoo_file(day, start, end):
+            stamps = [start * 60, (start + 1) * 60]
+            quote = dict.fromkeys(("open", "high", "low", "close"), [100, 101]) | dict(volume=[1000, 1000])
+            result = dict(meta=dict(symbol="6488.TWO", currency="TWD", dataGranularity="1m",
+                                    exchangeTimezoneName="Asia/Taipei", instrumentType="EQUITY"),
+                          timestamp=stamps, indicators=dict(quote=[quote]))
+            return f"Yahoo_6488.TWO_{start * 60}_{(end + 1) * 60}_query1_123.json", json.dumps(
+                dict(chart=dict(result=[result])))
+
+        days = (("2026-12-09", 90, (99, 90, 81)),
+                ("2026-12-10", 100, (110, 100, 90)),
+                ("2026-12-11", 101, (111, 101, 91)))
+        with TemporaryDirectory(dir=app.TMP) as folder, closing(sqlite3.connect(":memory:")) as db:
+            directory = Path(folder)
+            for day, close, nxt in days:
+                (directory / f"tpex_daily_{day}.json").write_bytes(daily_file(day, close, nxt))
+                (directory / f"twse_daily_{day}.json").write_bytes(twse_daily_file(day))
+                start = stocks.clock_minute(date.fromisoformat(day), time(9))
+                end = stocks.clock_minute(date.fromisoformat(day), time(13, 30))
+                name, payload = yahoo_file(day, start, end)
+                (directory / name).write_text(payload)
+            db.executescript(app.SCHEMA + stocks.SCHEMA)
+            stocks.register(db, [])
+            stocks.import_stocks(db, directory)
+            before = json.loads(db.execute(
+                "SELECT metadata FROM stock_meta WHERE symbol='6488' AND session='2026-12-11/台股日盤'"
+            ).fetchone()[0])
+            self.assertEqual(before["limits"]["referenceDay"], "2026-12-10")
+            (directory / "tpex_daily_2026-12-10.json").unlink()
+            stocks.import_stocks(db, directory)
+            after = json.loads(db.execute(
+                "SELECT metadata FROM stock_meta WHERE symbol='6488' AND session='2026-12-11/台股日盤'"
+            ).fetchone()[0])
+            self.assertEqual(after["limits"], before["limits"])
+
     def test_provider_errors_and_empty_result_are_distinct(self):
         raw = app.RAW / "stocks"
         rejected = next(raw.glob("Yahoo_2330.TW_1796054400_1796227200_query1_*.json"), None)
