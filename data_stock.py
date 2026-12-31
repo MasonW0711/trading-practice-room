@@ -280,16 +280,28 @@ def download(raw_dir, db, now, atomic):
                     cached = False
                 if cached:
                     continue
-                response = fetch(url)
-                raw = response.stdout
-                try:
-                    usable = not response.returncode and official_rows(raw, source, feed, day.isoformat(), symbols) is not None
-                except (ValueError, KeyError, TypeError, IndexError):
-                    usable = False
-                save_response(path, raw, atomic)
+                usable = False
+                detail = "官方回應無符合該查詢日的資料或欄位"
+                raw = b""
+                # 櫃買／證交所偶發截斷或空回應；重試且不要用壞檔覆蓋既有可用快取。
+                for attempt in range(3):
+                    response = fetch(url)
+                    raw = response.stdout
+                    try:
+                        usable = (not response.returncode
+                                  and official_rows(raw, source, feed, day.isoformat(), symbols) is not None)
+                    except (ValueError, KeyError, TypeError, IndexError, json.JSONDecodeError):
+                        usable = False
+                    detail = response.stderr.decode(errors="replace").strip() or (
+                        None if usable else "官方回應無符合該查詢日的資料或欄位"
+                    )
+                    if usable:
+                        break
+                    pacing.sleep(3.1)
+                if usable or not path.exists():
+                    save_response(path, raw, atomic)
                 result.append(dict(url=url, file=path.name, status="ok" if usable else "unavailable",
-                                   bytes=len(raw), detail=response.stderr.decode(errors="replace").strip() or
-                                   (None if usable else "官方回應無符合該查詢日的資料或欄位")))
+                                   bytes=len(raw), detail=detail))
                 pacing.sleep(3.1)
         return result
 

@@ -12,11 +12,11 @@ on:
         description: "只重打包，不抓線上行情"
         type: boolean
         default: false
-  # PR 上也跑真實抓取與測試，方便合併前確認海外 IP 可抓到資料。
+  # PR／非 main 分支可測真實抓取與測試；不會寫回 main。
   pull_request:
 
 concurrency:
-  group: update-market-data
+  group: update-market-data-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -69,7 +69,9 @@ jobs:
           print(json.dumps(status, ensure_ascii=False, indent=2))
           if not status.get("fetch_ok", True):
               raise SystemExit("抓取失敗，保留既有網頁不推送")
-          Path("data/changed.flag").write_text("1\n" if status.get("changed") else "0\n", encoding="utf-8")
+          Path("data/changed.flag").write_text(
+              "1\n" if status.get("changed") else "0\n", encoding="utf-8"
+          )
           PY
 
       - name: Run unit tests
@@ -91,26 +93,51 @@ jobs:
             data/stock_download.json
           if-no-files-found: ignore
 
-      - name: Commit and push if data changed
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      # 僅 main 上的排程／手動觸發可寫回；且只允許資料與打包成品，不改程式。
+      - name: Commit data files to main if changed
+        if: >
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         run: |
           set -euo pipefail
           if [ "$(cat data/changed.flag)" != "1" ]; then
             echo "沒有新行情，略過 commit"
             exit 0
           fi
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add index.html data/market.sqlite3 data/coverage.json data/stock_download.json
-          if git diff --cached --quiet; then
+
+          # 只暫存允許的資料檔；其他變更一律拒絕，避免誤改程式。
+          ALLOWED=(
+            index.html
+            data/market.sqlite3
+            data/coverage.json
+            data/stock_download.json
+          )
+          git add -- "${ALLOWED[@]}"
+          mapfile -t staged < <(git diff --cached --name-only)
+          if [ "${#staged[@]}" -eq 0 ]; then
             echo "暫存區沒有差異，略過 commit"
             exit 0
           fi
+          for path in "${staged[@]}"; do
+            ok=0
+            for allowed in "${ALLOWED[@]}"; do
+              if [ "$path" = "$allowed" ]; then ok=1; break; fi
+            done
+            if [ "$ok" -ne 1 ]; then
+              echo "拒絕推送非資料檔：$path"
+              exit 1
+            fi
+          done
+
           SIZE=$(wc -c < index.html)
           if [ "$SIZE" -ge 20000000 ]; then
             echo "index.html 超過 20MB（$SIZE），中止推送"
             exit 1
           fi
+
           DAY=$(TZ=Asia/Taipei date +%F)
           git commit -m "chore: 自動更新行情資料 ${DAY}"
-          git push
+          git push origin HEAD:main
