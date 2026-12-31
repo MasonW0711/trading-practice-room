@@ -19,12 +19,14 @@ class StockDataTests(unittest.TestCase):
     def test_catalog_persists_custom_symbols_and_packages_empty_rows(self):
         with closing(sqlite3.connect(":memory:")) as db:
             db.executescript(app.SCHEMA + stocks.SCHEMA)
-            stocks.register(db, ["3008", "3081.TWO"])
+            stocks.register(db, ["1102", "3081.TWO"])
             stocks.register(db, [])
             catalog = stocks.catalog(db)
             self.assertEqual(catalog["3081"]["exchange"], "TPEx")
-            self.assertIsNone(catalog["3008"]["exchange"])
+            self.assertIsNone(catalog["1102"]["exchange"])
             self.assertEqual(len(catalog), len(stocks.DEFAULTS) + 2)
+            self.assertNotIn("1101", catalog)
+            self.assertIn("2330", stocks.published(db))
             data, html = app.package(db, 45)
             self.assertEqual(data["3081"], [])
             self.assertIn(b'"3081":{"label":"3081","etf":false,"exchange":"TPEx"', html)

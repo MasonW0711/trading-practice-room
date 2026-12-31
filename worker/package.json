@@ -1,0 +1,9 @@
+{
+  "name": "trading-practice-room-quotes",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/quote.test.js",
+    "live": "node scripts/live-check.mjs"
+  }
+}

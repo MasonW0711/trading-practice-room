@@ -27,7 +27,7 @@ jobs:
           mkdir -p tmp/test-node
           npm install --prefix tmp/test-node jsdom
       - name: JavaScript 測試
-        run: node --test tests/engine.test.cjs tests/execution.test.cjs tests/performance.test.cjs
+        run: node --test tests/engine.test.cjs tests/execution.test.cjs tests/performance.test.cjs worker/test/quote.test.js
       - name: Python 測試
         run: python3 -B -m unittest discover -s tests -p 'test_*.py' -v
       - name: DOM 測試
@@ -35,4 +35,4 @@ jobs:
       - name: 成品必須對得上資料庫
         run: |
           python3 -B update_data.py --build-only --db-days 60 --html-days 45
-          git diff --exit-code -- index.html data/coverage.json data/market.sqlite3
+          git diff --exit-code -- index.html data/coverage.json data/market.sqlite3 data/markets

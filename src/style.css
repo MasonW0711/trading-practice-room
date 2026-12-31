@@ -130,6 +130,10 @@ select { min-height: var(--touch); }
 .primary { color: #fff; background: var(--accent); border-color: var(--accent); }
 .primary:hover:not(:disabled) { color: #fff; background: #0d9488; border-color: #0d9488; }
 .draw { min-height: 52px; min-width: 8.5rem; font-size: 1.05rem; padding-inline: 18px; }
+#stockSearch { font-size: 16px; min-height: 48px; }
+.stock-matches { display: flex; flex-wrap: wrap; gap: 8px; }
+.stock-matches button { min-height: 44px; font-size: 16px; }
+#stockSearchWrap { flex: 1 1 16rem; }
 .advanced-tools { border-top: 1px dashed var(--border); padding-top: 8px; }
 .advanced-tools summary {
   cursor: pointer; color: var(--muted); font-weight: 600; min-height: 40px;

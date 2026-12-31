@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src /* CONNECT_SRC */; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>手單練習室</title>
 <style>/* STYLE */</style>
 </head>
@@ -57,6 +57,11 @@
       <div class="selects start-row">
         <label>我要練什麼<select id="market"><option value="futures">期貨</option><option value="stock">台股</option></select></label>
         <label>商品<select id="symbol"></select></label>
+        <label id="stockSearchWrap" hidden>搜尋台股
+          <input id="stockSearch" type="search" inputmode="search" autocomplete="off" enterkeyhint="search" placeholder="輸入代號或名稱，例如 2330 或台積電">
+        </label>
+        <div id="stockMatches" class="stock-matches" role="listbox" aria-label="台股搜尋結果" hidden></div>
+        <p id="loadStatus" class="muted" role="status" hidden></p>
         <label>從哪個時間開始看<select id="start" aria-controls="fixed">
           <option value="us">美股開盤 · 09:30 ET</option>
           <option value="fixed">固定台北時間</option>

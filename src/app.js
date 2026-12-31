@@ -2,9 +2,33 @@
   'use strict';
   const E = Engine;
   const $ = id => document.getElementById(id);
-  const embedded = JSON.parse($('market-data').textContent);
+  const WORKER_URL = '';
+  const LOAD_TIMEOUT_MS = 15000;
+  const liveCatalogKey = 'manual-futures-practice.live-catalog.v1';
+  const manifest = JSON.parse($('market-data').textContent);
+  const embedded = {};
   const stockCatalog = JSON.parse($('stock-catalog').textContent);
-  E.registerStocks(stockCatalog);
+  const legacyCatalog = {
+    '00935': { label: '野村臺灣新科技50', etf: true, exchange: 'TWSE', yahoo: '00935.TW' },
+    '1101': { label: '台泥', etf: false, exchange: 'TWSE', yahoo: '1101.TW' },
+    '2618': { label: '長榮航', etf: false, exchange: 'TWSE', yahoo: '2618.TW' },
+    '3036': { label: '文曄', etf: false, exchange: 'TWSE', yahoo: '3036.TW' },
+    '3231': { label: '緯創', etf: false, exchange: 'TWSE', yahoo: '3231.TW' },
+    '6239': { label: '力成', etf: false, exchange: 'TWSE', yahoo: '6239.TW' },
+    '6278': { label: '台表科', etf: false, exchange: 'TWSE', yahoo: '6278.TW' },
+  };
+  const listedStock = symbol => Boolean(stockCatalog[symbol]);
+  const retiredStock = symbol => Boolean(legacyCatalog[symbol]) && !listedStock(symbol);
+  const stockCode = value => {
+    const match = String(value || '').trim().toUpperCase().match(/^(\d{4,6}[A-Z]?)$/);
+    return match ? match[1] : '';
+  };
+  const stockSpec = (symbol, info = {}) => ({
+    label: info.label || symbol,
+    etf: typeof info.etf === 'boolean' ? info.etf : symbol.startsWith('00'),
+    exchange: info.exchange || null,
+    yahoo: info.yahoo || null,
+  });
   const csvKey = 'manual-futures-practice.csv.v1';
   const count = new Intl.NumberFormat('zh-TW');
   const num = n => count.format(n);
@@ -20,14 +44,31 @@
   let state = { settings: E.defaults(), records: [], rounds: [], active: null };
   let custom = {};
   let storage;
+  let liveCatalog = {};
   let persistenceIssue = '';
+  E.registerStocks(stockCatalog);
+  E.registerStocks(legacyCatalog);
   try {
     storage = window.localStorage;
+    liveCatalog = JSON.parse(storage.getItem(liveCatalogKey) || '{}');
+    if (liveCatalog && typeof liveCatalog === 'object' && !Array.isArray(liveCatalog)) {
+      E.registerStocks(liveCatalog);
+    } else {
+      liveCatalog = {};
+    }
+    const rawState = storage.getItem(E.storageKey);
+    if (rawState) {
+      try {
+        const found = collectBackupSymbols(JSON.parse(rawState));
+        registerUnknownStocks(found.symbols, found.labels);
+      } catch { /* 先註冊能辨識的代號，真正讀取仍交給 loadState */ }
+    }
     state = E.loadState(storage);
     custom = JSON.parse(storage.getItem(csvKey) || '{}');
   } catch {
     persistenceIssue = '瀏覽器目前無法讀取本機儲存。請匯出本次紀錄，避免關頁後遺失。';
     storage = null;
+    liveCatalog = {};
   }
   let readOnly = false;
   let lastWriter = state.writer ?? null;
@@ -43,7 +84,238 @@
   let warmKey;
   const chartCache = new Map();
   const performanceVersions = {};
+  if (state.settings && E.isStock(state.settings.symbol) && !listedStock(state.settings.symbol)
+      && !legacyCatalog[state.settings.symbol] && !liveCatalog[state.settings.symbol]) {
+    state.settings.symbol = '2330';
+    state.settings.start = 'stock';
+  }
   const settings = () => state.settings;
+  const showLoad = text => {
+    $('loadStatus').hidden = !text;
+    $('loadStatus').textContent = text || '';
+  };
+  function rememberLiveCatalog(symbol, info) {
+    if (!stockCode(symbol)) return;
+    const spec = stockSpec(symbol, info);
+    E.registerStocks({ [symbol]: spec });
+    liveCatalog = { ...liveCatalog, [symbol]: spec };
+    try { storage?.setItem(liveCatalogKey, JSON.stringify(liveCatalog)); } catch { /* ignore quota */ }
+  }
+  function registerUnknownStocks(symbols, labels = {}) {
+    for (const symbol of symbols) {
+      if (!stockCode(symbol) || Object.hasOwn(E.products, symbol)) continue;
+      rememberLiveCatalog(symbol, liveCatalog[symbol] || legacyCatalog[symbol] ||
+        { label: labels[symbol] || symbol, etf: symbol.startsWith('00') });
+    }
+  }
+  function collectBackupSymbols(value) {
+    const symbols = new Set();
+    const labels = {};
+    if (value?.settings?.symbol) symbols.add(value.settings.symbol);
+    for (const book of [value?.settings?.atmBook, value?.settings?.executionBook, value?.settings?.marginBook]) {
+      Object.keys(book || {}).forEach(symbol => symbols.add(symbol));
+    }
+    for (const record of value?.records || []) {
+      if (record?.symbol) {
+        symbols.add(record.symbol);
+        if (record.productName) labels[record.symbol] = record.productName;
+      }
+    }
+    for (const round of value?.rounds || []) {
+      if (round?.symbol) symbols.add(round.symbol);
+    }
+    if (value?.active?.symbol) symbols.add(value.active.symbol);
+    return { symbols: [...symbols], labels };
+  }
+  async function sha256Hex(buffer) {
+    const digest = await crypto.subtle.digest('SHA-256', buffer);
+    return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+  async function gunzipJson(url, expectedSha) {
+    const controller = new AbortController();
+    const timerId = setTimeout(() => controller.abort(), LOAD_TIMEOUT_MS);
+    try {
+      const response = await fetch(url, { signal: controller.signal, cache: 'no-cache' });
+      if (!response.ok) throw new Error('行情檔讀取失敗');
+      const buffer = await response.arrayBuffer();
+      if (expectedSha) {
+        const digest = await sha256Hex(buffer);
+        if (digest !== expectedSha) throw new Error('行情檔內容與清單不符');
+      }
+      const stream = new Response(buffer).body.pipeThrough(new DecompressionStream('gzip'));
+      return JSON.parse(await new Response(stream).text());
+    } finally {
+      clearTimeout(timerId);
+    }
+  }
+  function openQuoteDb() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) { resolve(null); return; }
+      const request = indexedDB.open('practice-live-quotes', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('quotes');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+  async function readQuoteCache(symbol) {
+    try {
+      const db = await openQuoteDb();
+      if (!db) return null;
+      const row = await new Promise((resolve, reject) => {
+        const request = db.transaction('quotes').objectStore('quotes').get(symbol);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error);
+      });
+      db.close();
+      if (!row) return null;
+      const age = Date.now() - row.savedAt;
+      const limit = row.afterClose ? 6 * 3600 * 1000 : 60 * 1000;
+      return age <= limit ? row.payload : null;
+    } catch {
+      return null;
+    }
+  }
+  async function writeQuoteCache(symbol, payload) {
+    try {
+      const db = await openQuoteDb();
+      if (!db) return;
+      const now = new Date();
+      const taipei = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Taipei' }));
+      const minutes = taipei.getHours() * 60 + taipei.getMinutes();
+      const weekday = taipei.getDay();
+      const afterClose = weekday === 0 || weekday === 6 || minutes < 9 * 60 || minutes >= 13 * 60 + 30;
+      await new Promise((resolve, reject) => {
+        const request = db.transaction('quotes', 'readwrite').objectStore('quotes').put(
+          { savedAt: Date.now(), afterClose, payload }, symbol);
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+      });
+      db.close();
+    } catch { /* 快取失敗不影響這次練習 */ }
+  }
+  async function ensureLoaded(symbol) {
+    if (!symbol) return { status: 'missing', sessions: [] };
+    if (embedded[symbol]) return { status: 'ok', sessions: embedded[symbol] };
+    const entry = manifest[symbol];
+    if (Array.isArray(entry)) {
+      embedded[symbol] = entry;
+      return { status: 'ok', sessions: entry };
+    }
+    if (!entry?.file) return { status: 'missing', sessions: [] };
+    showLoad('正在載入行情…');
+    try {
+      const url = `${entry.file}?h=${encodeURIComponent(entry.sha256 || '')}`;
+      const sessions = await gunzipJson(url, entry.sha256);
+      embedded[symbol] = sessions;
+      return { status: 'ok', sessions };
+    } catch {
+      return { status: 'error', sessions: [] };
+    } finally {
+      showLoad('');
+    }
+  }
+  async function restoreMarket(symbol) {
+    if (!symbol) return { status: 'ok', sessions: [] };
+    if (!E.isStock(symbol) || listedStock(symbol) || manifest[symbol]) return ensureLoaded(symbol);
+    const cached = await readQuoteCache(symbol);
+    if (cached?.sessions?.length) {
+      rememberLiveCatalog(symbol, cached.catalog || liveCatalog[symbol] || { label: symbol });
+      embedded[symbol] = cached.sessions;
+      return { status: 'ok', sessions: cached.sessions };
+    }
+    if (WORKER_URL) return loadLive(symbol);
+    return { status: 'missing', sessions: [] };
+  }
+  async function loadLive(symbol) {
+    if (listedStock(symbol) && manifest[symbol]) return ensureLoaded(symbol);
+    if (!WORKER_URL) {
+      notice('即時抓取尚未啟用', true);
+      return { status: 'missing', sessions: [] };
+    }
+    const cached = await readQuoteCache(symbol);
+    if (cached?.sessions?.length) {
+      rememberLiveCatalog(symbol, cached.catalog);
+      embedded[symbol] = cached.sessions;
+      return { status: 'ok', sessions: cached.sessions };
+    }
+    showLoad('正在即時抓取…');
+    try {
+      const controller = new AbortController();
+      const timerId = setTimeout(() => controller.abort(), LOAD_TIMEOUT_MS);
+      let response;
+      try {
+        response = await fetch(`${WORKER_URL.replace(/\/$/, '')}/quote?symbol=${encodeURIComponent(symbol)}`,
+          { signal: controller.signal });
+      } finally {
+        clearTimeout(timerId);
+      }
+      const payload = await response.json();
+      if (!response.ok || !payload?.sessions?.length || !payload.catalog) throw new Error('live');
+      rememberLiveCatalog(symbol, payload.catalog);
+      embedded[symbol] = payload.sessions;
+      await writeQuoteCache(symbol, payload);
+      return { status: 'ok', sessions: payload.sessions };
+    } catch {
+      notice('暫時抓不到，稍後再試', true);
+      return { status: 'error', sessions: [] };
+    } finally {
+      showLoad('');
+    }
+  }
+  function renderStockMatches(query) {
+    const box = $('stockMatches');
+    const text = String(query || '').trim();
+    if (!text) {
+      box.hidden = true;
+      box.replaceChildren();
+      return;
+    }
+    const needle = text.toUpperCase();
+    const hits = Object.entries(stockCatalog).filter(([symbol, spec]) =>
+      symbol.includes(needle) || spec.label.includes(text)).slice(0, 12);
+    const buttons = hits.map(([symbol, spec]) => {
+      const button = node('button', `${symbol} · ${spec.label}`);
+      button.type = 'button';
+      button.setAttribute('role', 'option');
+      button.addEventListener('click', () => chooseStock(symbol));
+      return button;
+    });
+    const code = stockCode(text);
+    if (code && !stockCatalog[code]) {
+      const button = node('button', WORKER_URL ? `即時載入 ${code}` : `${code} · 即時抓取尚未啟用`);
+      button.type = 'button';
+      button.addEventListener('click', () => chooseStock(code, true));
+      buttons.push(button);
+    }
+    box.replaceChildren(...buttons);
+    box.hidden = buttons.length === 0;
+  }
+  async function chooseStock(symbol, live = false) {
+    if (readOnly || running()) return;
+    if (live || !listedStock(symbol)) {
+      const loaded = await loadLive(symbol);
+      if (loaded.status !== 'ok' || !loaded.sessions.length) return;
+      $('symbol').dataset.market = '';
+    } else {
+      const loaded = await ensureLoaded(symbol);
+      if (loaded.status === 'error') {
+        notice('行情暫時讀不到，請稍後再試。', true);
+        return;
+      }
+    }
+    const s = settings();
+    s.atmBook = { ...s.atmBook, [s.symbol]: s.atm };
+    s.symbol = symbol;
+    s.atm = s.atmBook[symbol] || E.defaultATM(symbol);
+    s.start = 'stock';
+    state.active = null;
+    $('stockSearch').value = `${symbol} · ${E.products[symbol]?.label || ''}`.trim();
+    $('stockMatches').hidden = true;
+    save();
+    syncToolbar();
+    renderPractice();
+    refreshRemaining();
+  }
   const active = () => state.active;
   const available = symbol => [...(embedded[symbol] || []), ...(custom[symbol] || [])];
   const session = () => active() && available(active().symbol).find(s => s.id === active().key);
@@ -144,8 +416,18 @@
   function updateCoverage() {
     coverage = [];
     for (const symbol of Object.keys(E.products)) {
-      const batch = embedded[symbol] || [];
-      coverage.push({ symbol, source: batch[0]?.source || '無真實資料', stats: E.range(batch) });
+      const entry = manifest[symbol];
+      if (E.isStock(symbol) && !listedStock(symbol) && !embedded[symbol] && !custom[symbol]?.length && !entry) continue;
+      const batch = embedded[symbol] || (Array.isArray(entry) ? entry : []);
+      const summary = entry && !Array.isArray(entry) ? entry : null;
+      const stats = batch.length ? E.range(batch) : summary ? {
+        first: summary.first, last: summary.last, days: summary.days || 0, bars: summary.bars || 0,
+        missingOpen: summary.missingOpen || 0, missingIntraday: summary.missingIntraday || 0,
+        openingVolumeMissing: summary.openingVolumeMissing || 0,
+        openingMismatchDays: summary.openingMismatchDays || 0,
+        missingAuctions: summary.missingAuctions || 0,
+      } : E.range([]);
+      coverage.push({ symbol, source: batch[0]?.source || summary?.source || '無真實資料', stats });
       if (custom[symbol]?.length) coverage.push({ symbol, source: '使用者匯入 CSV',
         stats: E.range(custom[symbol]) });
     }
@@ -181,7 +463,7 @@
       (trades.length > used ? ` · 另有 ${num(trades.length - used)} 筆其他規則紀錄未計入` : '');
   }
 
-  function show(nextPage) {
+  async function show(nextPage) {
     if (nextPage !== 'practice') stop();
     page = nextPage;
     for (const name of ['practice', 'review', 'performance', 'settings']) $(name).hidden = name !== page;
@@ -190,6 +472,7 @@
       else button.removeAttribute('aria-current');
     });
     if (page === 'settings') {
+      updateCoverage();
       syncForms();
       renderCoverage();
     }
@@ -202,11 +485,17 @@
     const s = settings();
     const market = E.marketOf(s.symbol);
     $('market').value = market;
-    if ($('symbol').dataset.market !== market) {
+    if ($('symbol').dataset.market !== market || (market === 'stock' && ![...$('symbol').options].some(option => option.value === s.symbol))) {
       $('symbol').dataset.market = market;
-      $('symbol').replaceChildren(...Object.entries(E.products).filter(([symbol]) => E.marketOf(symbol) === market)
-        .map(([symbol, spec]) => new Option(`${symbol} · ${spec.label}`, symbol)));
+      const choices = market === 'stock'
+        ? [...Object.keys(stockCatalog), ...(listedStock(s.symbol) ? [] : [s.symbol])]
+          .filter(symbol => E.products[symbol])
+          .map(symbol => [symbol, E.products[symbol]])
+        : Object.entries(E.products).filter(([symbol]) => E.marketOf(symbol) === market);
+      $('symbol').replaceChildren(...choices.map(([symbol, spec]) => new Option(`${symbol} · ${spec.label}`, symbol)));
     }
+    $('stockSearchWrap').hidden = market !== 'stock';
+    if (market !== 'stock') $('stockMatches').hidden = true;
     for (const id of ['symbol', 'start', 'fixed', 'layout', 'periodA', 'periodB', 'speed']) $(id).value = s[id];
     $('start').querySelector('[value="day"]').hidden = s.symbol !== 'TX';
     $('start').querySelector('[value="stock"]').hidden = market !== 'stock';
@@ -270,9 +559,13 @@
     $('productName').textContent = product.label;
     $('contractSpec').textContent = stock ? `每張 1,000 股｜${product.etf ? 'ETF' : '股票'}價位分級跳動` :
       `最小跳動 ${product.tick}｜每點 ${shortMoney(product.point)} ${product.currency}`;
+    const hasActive = Boolean(a && !a.ended);
+    const loadFailed = hasActive && !source && Boolean(listedStock(a.symbol) || manifest[a.symbol]);
+    const stranded = hasActive && !source && !loadFailed;
     statusTag($('runStatus'), readOnly ? '唯讀' : isRunning ?
       (terminal ? '最後一根' : timer ? '播放中' : '已暫停') :
-      source && a?.ended ? '已結束' : '尚未開始', isRunning && !readOnly);
+      stranded ? '待結束' : loadFailed ? '讀取失敗' : source && a?.ended ? '已結束' : '尚未開始',
+      (isRunning || stranded || loadFailed) && !readOnly);
     $('displayClock').textContent = current ? E.clock(barTime(current)) : '--:--';
     let timeLabel = current && a.ended ? `${source.day} · ${source.section}` : '台北時間';
     if (s.exchangeClock && current) {
@@ -283,9 +576,9 @@
     $('play').disabled = readOnly || !isRunning || Boolean(timer) || terminal;
     $('pause').disabled = !timer;
     $('next').disabled = readOnly || !isRunning;
-    $('finish').disabled = readOnly || !isRunning;
+    $('finish').disabled = readOnly || (!isRunning && !stranded);
     $('finish').textContent = terminal ? '完成回合' : position ? '結束並平倉' : '結束本回合';
-    $('draw').disabled = readOnly || isRunning;
+    $('draw').disabled = readOnly || isRunning || hasActive;
     const orderDisabled = readOnly || !isRunning || Boolean(position || pending);
     $('long').disabled = orderDisabled || terminal || Boolean(stockOrderIssue(source, 1));
     $('short').disabled = orderDisabled || terminal || Boolean(stockOrderIssue(source, -1));
@@ -398,6 +691,7 @@
     const entries = coverage.filter(row => row.symbol === symbol);
     $('dataHint').textContent = source ? `行情來源 · ${source.source}` :
       entries.map(({ source: label, stats }) => stats.days ? `${label} · ${stats.days} 個交易日` : label).join(' ／ ');
+    if (source?.estimated) $('dataHint').textContent += ' · 漲跌停與當沖資格未經官方核對';
     progress();
     scheduleCharts();
   }
@@ -674,9 +968,20 @@
       `未看過且有歷史樣本 · 剩餘 ${num(drawCandidates(settings()).fresh.size)} 天`;
   }
 
-  function draw() {
+  async function draw() {
     if (readOnly || running()) return;
+    const loaded = await ensureLoaded(settings().symbol);
     const s = settings();
+    if (loaded.status === 'error') {
+      notice('行情暫時讀不到，請稍後再試。', true);
+      return;
+    }
+    if (!available(s.symbol).length) {
+      notice(listedStock(s.symbol) || !E.isStock(s.symbol)
+        ? '這個商品的行情還沒準備好。請稍後再試，或改選其他商品。'
+        : (WORKER_URL ? '暫時抓不到，稍後再試' : '即時抓取尚未啟用'), true);
+      return;
+    }
     const choices = drawCandidates(s);
     const groups = choices.fresh.size ? choices.fresh : choices.groups;
     if (!groups.size) {
@@ -1012,8 +1317,35 @@
     active().pending = null;
   }
 
+  function abandonActive() {
+    const a = active();
+    if (!a || a.ended) return;
+    a.ended = true;
+    a.position = null;
+    a.pending = null;
+    a.shadows = [];
+    const current = round();
+    if (current) {
+      current.ended = true;
+      current.early = true;
+      current.revision = (current.revision || 0) + 1;
+    }
+    state.active = null;
+    stop();
+    save();
+    syncToolbar();
+    renderPractice();
+  }
+
   function finishRound() {
-    if (readOnly || !running()) return;
+    if (readOnly) return;
+    if (active() && !active().ended && !session()) {
+      abandonActive();
+      persistenceIssue = '';
+      notice('已結束本回合。這檔目前沒有可用行情。');
+      return;
+    }
+    if (!running()) return;
     cancelPendingEntry();
     if ((active().position || active().shadows.length) && active().index + 1 < session().rows.length) {
       active().pending = { end: true };
@@ -1077,7 +1409,7 @@
     renderPractice();
   }
 
-  function changeToolbar(event) {
+  async function changeToolbar(event) {
     if (readOnly) return;
     const { id, value } = event.target;
     const s = settings();
@@ -1087,10 +1419,18 @@
       if (id === 'periodB') chartOffsets.B = 0;
     } else if (id === 'symbol' || id === 'market') {
       if (running()) return;
+      const pool = value === 'stock' ? Object.keys(stockCatalog)
+        : Object.keys(E.products).filter(code => E.marketOf(code) === value);
       const symbol = id === 'symbol' ? value :
-        Object.keys(E.products).find(code => E.marketOf(code) === value && available(code).length) ??
-        Object.keys(E.products).find(code => E.marketOf(code) === value);
+        (value === 'stock' && stockCatalog['2330'] ? '2330' : null) ??
+        pool.find(code => available(code).length) ?? pool[0];
       if (!symbol) { syncToolbar(); return; }
+      const loaded = await ensureLoaded(symbol);
+      if (loaded.status === 'error') {
+        notice('行情暫時讀不到，請稍後再試。', true);
+        syncToolbar();
+        return;
+      }
       s.atmBook = { ...s.atmBook, [s.symbol]: s.atm };
       s.symbol = symbol;
       s.atm = s.atmBook[symbol] || E.defaultATM(symbol);
@@ -1688,6 +2028,7 @@
       return;
     }
     const target = $('csvSymbol').value;
+    document.body.dataset.busy = '1';
     try {
       if (file.size > 15 * 1024 * 1024) throw new Error('檔案超過 15 MB，請按日期分批匯入。');
       const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
@@ -1713,7 +2054,14 @@
         renderCoverage();
         notice(`已匯入 ${target} 的 ${sessions.length} 個時段。${stored ? '' : ' 瀏覽器未能保存行情，關頁後需重新匯入。'}`, !stored);
       } else {
-        const parsed = E.readBackup(text, file.name.toLowerCase().endsWith('.csv') ? 'csv' : 'json', settings());
+        const format = file.name.toLowerCase().endsWith('.csv') ? 'csv' : 'json';
+        if (format === 'json') {
+          const found = collectBackupSymbols(JSON.parse(text));
+          registerUnknownStocks(found.symbols, found.labels);
+        } else {
+          registerUnknownStocks([...text.matchAll(/"symbol"\s*:\s*"(\d{4,6}[A-Z]?)"/g)].map(match => match[1]));
+        }
+        const parsed = E.readBackup(text, format, settings());
         const before = state.records.length;
         state = { settings: parsed.settings, records: E.mergeLedger(state.records, parsed.records),
           rounds: E.mergeLedger(state.rounds, parsed.rounds), active: null };
@@ -1726,6 +2074,8 @@
       }
     } catch (error) {
       notice(`匯入失敗 · ${error.message}`, true);
+    } finally {
+      delete document.body.dataset.busy;
     }
   }
 
@@ -1738,11 +2088,21 @@
     for (const id of ['periodA', 'periodB']) $(id).append(new Option(period + 'K', period));
   }
   for (const id of ['market', 'symbol', 'start', 'fixed', 'layout', 'periodA', 'periodB', 'speed']) {
-    $(id).addEventListener('change', changeToolbar);
+    $(id).addEventListener('change', async event => {
+      document.body.dataset.busy = '1';
+      try { await changeToolbar(event); }
+      finally { delete document.body.dataset.busy; }
+    });
   }
   document.querySelectorAll('[data-page]').forEach(button =>
     button.addEventListener('click', () => show(button.dataset.page)));
-  $('draw').addEventListener('click', draw);
+  $('draw').addEventListener('click', async () => {
+    document.body.dataset.busy = '1';
+    try { await draw(); }
+    finally { delete document.body.dataset.busy; }
+  });
+  $('stockSearch').addEventListener('input', event => renderStockMatches(event.target.value));
+  $('stockSearch').addEventListener('change', event => renderStockMatches(event.target.value));
   $('play').addEventListener('click', startPlayback);
   $('pause').addEventListener('click', stop);
   $('next').addEventListener('click', step);
@@ -1811,30 +2171,50 @@
     });
   }
 
-  let invalidActive = false;
-  if (active()) {
-    const a = active();
-    const current = Object.hasOwn(E.products, a.symbol) ? session() : null;
-    if (current && a.cursor != null) a.index = current.rows.findIndex(row => row[0] === a.cursor);
-    const contractChanged = a.contract != null && a.contract !== current?.contract;
-    a.shadows ||= [];
-    if (!current || !latest() || contractChanged || a.symbol !== settings().symbol) {
-      if (a.position && isNew(a.position)) writeTrade(a.position);
-      for (const position of a.shadows) writeTrade(position);
-      state.active = null;
-      invalidActive = true;
-      persistenceIssue = '原回合行情已更新，已保留回合與尚未成交的紀錄。';
-    } else if (!a.ended && !round()) {
-      state.rounds.push({ id: a.id, symbol: a.symbol, day: current.day, section: current.section,
-        drawNumber: 1, played: 1, trades: Number(Boolean(a.position)), ended: false, revision: 1 });
+  async function boot() {
+    const settingLoad = await restoreMarket(settings().symbol);
+    const activeLoad = active() ? await restoreMarket(active().symbol) : { status: 'ok', sessions: [] };
+    if (settingLoad.status === 'error' || activeLoad.status === 'error') {
+      persistenceIssue = '行情暫時讀不到，請稍後再試。可重新整理頁面再試。';
+      updateCoverage();
+      syncToolbar();
+      methods();
+      renderPractice();
+      notice();
+      document.body.dataset.ready = '1';
+      return;
     }
+    let invalidActive = false;
+    if (active()) {
+      const a = active();
+      const current = Object.hasOwn(E.products, a.symbol) ? session() : null;
+      if (current && a.cursor != null) a.index = current.rows.findIndex(row => row[0] === a.cursor);
+      const contractChanged = a.contract != null && a.contract !== current?.contract;
+      a.shadows ||= [];
+      if (retiredStock(a.symbol) && (!current || !latest() || a.symbol !== settings().symbol)) {
+        persistenceIssue = `${a.symbol} 這檔已不在清單。請自行按「結束本回合」結束進行中的練習。`;
+      } else if (E.isStock(a.symbol) && !listedStock(a.symbol) && (!current || !latest())) {
+        persistenceIssue = `${a.symbol} 目前沒有可用行情。請自行按「結束本回合」結束進行中的練習。`;
+      } else if (!current || !latest() || contractChanged || a.symbol !== settings().symbol) {
+        if (a.position && isNew(a.position)) writeTrade(a.position);
+        for (const position of a.shadows) writeTrade(position);
+        state.active = null;
+        invalidActive = true;
+        persistenceIssue = '原回合行情已更新，已保留回合與尚未成交的紀錄。';
+      } else if (!a.ended && !round()) {
+        state.rounds.push({ id: a.id, symbol: a.symbol, day: current.day, section: current.section,
+          drawNumber: 1, played: 1, trades: Number(Boolean(a.position)), ended: false, revision: 1 });
+      }
+    }
+    if (E.interruptOrphanedRounds(state) || invalidActive) save();
+    updateCoverage();
+    syncToolbar();
+    methods();
+    renderPractice();
+    notice();
+    document.body.dataset.ready = '1';
   }
-  if (E.interruptOrphanedRounds(state) || invalidActive) save();
-  updateCoverage();
-  syncToolbar();
-  methods();
-  renderPractice();
-  notice();
+  boot();
 
   const guideKey = 'manual-futures-practice.guide.v1';
   const guide = $('onboarding');

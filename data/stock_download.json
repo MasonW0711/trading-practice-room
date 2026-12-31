@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-31T20:02:26.771225+08:00",
+  "checked_at": "2026-12-31T19:50:11.305940+08:00",
   "yahoo": {
     "0050": [
       [
@@ -15,7 +15,7 @@
             "opening_volume_missing_candidates": 2
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/0050.TW?interval=1m&period1=1798095600&period2=1798700400",
-          "file": "Yahoo_0050.TW_1798095600_1798700400_query1_56a757ee16f7.json",
+          "file": "Yahoo_0050.TW_1798095600_1798700400_query1_5c13b3ad5d62.json",
           "bytes": 84834
         }
       ],
@@ -32,7 +32,7 @@
             "opening_volume_missing_candidates": 2
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/0050.TW?interval=1m&period1=1797490800&period2=1798095600",
-          "file": "Yahoo_0050.TW_1797490800_1798095600_query1_9cce044f348b.json",
+          "file": "Yahoo_0050.TW_1797490800_1798095600_query1_2001e851ce59.json",
           "bytes": 105215
         }
       ],
@@ -49,7 +49,7 @@
             "opening_volume_missing_candidates": 1
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/0050.TW?interval=1m&period1=1796886000&period2=1797490800",
-          "file": "Yahoo_0050.TW_1796886000_1797490800_query1_9901693f5e9a.json",
+          "file": "Yahoo_0050.TW_1796886000_1797490800_query1_70a062754ffe.json",
           "bytes": 106963
         }
       ],
@@ -65,7 +65,7 @@
             "opening_volume_missing_candidates": 3
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/0050.TW?interval=1m&period1=1796281200&period2=1796886000",
-          "file": "Yahoo_0050.TW_1796281200_1796886000_query1_d95d33372497.json",
+          "file": "Yahoo_0050.TW_1796281200_1796886000_query1_ce376faa803d.json",
           "bytes": 107555
         }
       ],
@@ -80,91 +80,9 @@
             "outside_session": 1,
             "opening_volume_missing_candidates": 1
           },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/0050.TW?interval=1m&period1=1796126606&period2=1796281200",
-          "file": "Yahoo_0050.TW_1796126606_1796281200_query1_2a040a973392.json",
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/0050.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_0050.TW_1796125871_1796281200_query1_51c024db5250.json",
           "bytes": 44547
-        }
-      ]
-    ],
-    "00935": [
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1079,
-          "accepted_rows": 912,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 166,
-            "invalid_ohlcv_or_zero_volume": 1,
-            "opening_volume_missing_candidates": 2
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/00935.TW?interval=1m&period1=1798095600&period2=1798700400",
-          "file": "Yahoo_00935.TW_1798095600_1798700400_query1_a25336ed34f4.json",
-          "bytes": 85473
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1349,
-          "accepted_rows": 1214,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 134,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 1
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/00935.TW?interval=1m&period1=1797490800&period2=1798095600",
-          "file": "Yahoo_00935.TW_1797490800_1798095600_query1_24eab04ebcaf.json",
-          "bytes": 112701
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1349,
-          "accepted_rows": 1294,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 54,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 1
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/00935.TW?interval=1m&period1=1796886000&period2=1797490800",
-          "file": "Yahoo_00935.TW_1796886000_1797490800_query1_23c527d44a48.json",
-          "bytes": 117596
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1349,
-          "accepted_rows": 1295,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 53,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 2
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/00935.TW?interval=1m&period1=1796281200&period2=1796886000",
-          "file": "Yahoo_00935.TW_1796281200_1796886000_query1_9534f78ca967.json",
-          "bytes": 117167
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 539,
-          "accepted_rows": 509,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 29,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 1
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/00935.TW?interval=1m&period1=1796126606&period2=1796281200",
-          "file": "Yahoo_00935.TW_1796126606_1796281200_query1_bec1db7b12d2.json",
-          "bytes": 47972
         }
       ]
     ],
@@ -182,7 +100,7 @@
             "opening_volume_missing_candidates": 3
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2330.TW?interval=1m&period1=1798095600&period2=1798700400",
-          "file": "Yahoo_2330.TW_1798095600_1798700400_query1_2bed7d9b90d7.json",
+          "file": "Yahoo_2330.TW_1798095600_1798700400_query1_d7e3f6196cd2.json",
           "bytes": 50051
         }
       ],
@@ -198,7 +116,7 @@
             "opening_volume_missing_candidates": 4
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2330.TW?interval=1m&period1=1797490800&period2=1798095600",
-          "file": "Yahoo_2330.TW_1797490800_1798095600_query1_4b555e36a5ab.json",
+          "file": "Yahoo_2330.TW_1797490800_1798095600_query1_4a8eb0bc83c0.json",
           "bytes": 62707
         }
       ],
@@ -215,7 +133,7 @@
             "opening_volume_missing_candidates": 2
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2330.TW?interval=1m&period1=1796886000&period2=1797490800",
-          "file": "Yahoo_2330.TW_1796886000_1797490800_query1_d9b218324c11.json",
+          "file": "Yahoo_2330.TW_1796886000_1797490800_query1_32740f5f9cce.json",
           "bytes": 63311
         }
       ],
@@ -231,7 +149,7 @@
             "opening_volume_missing_candidates": 3
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2330.TW?interval=1m&period1=1796281200&period2=1796886000",
-          "file": "Yahoo_2330.TW_1796281200_1796886000_query1_5a0e9b365a10.json",
+          "file": "Yahoo_2330.TW_1796281200_1796886000_query1_0a6f4640eb39.json",
           "bytes": 63603
         }
       ],
@@ -246,8 +164,8 @@
             "outside_session": 1,
             "opening_volume_missing_candidates": 1
           },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2330.TW?interval=1m&period1=1796126606&period2=1796281200",
-          "file": "Yahoo_2330.TW_1796126606_1796281200_query1_c0dcb57a6cce.json",
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2330.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2330.TW_1796125871_1796281200_query1_a9df043f2444.json",
           "bytes": 27293
         }
       ]
@@ -266,7 +184,7 @@
             "opening_volume_missing_candidates": 4
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2317.TW?interval=1m&period1=1798095600&period2=1798700400",
-          "file": "Yahoo_2317.TW_1798095600_1798700400_query1_7f78af266d63.json",
+          "file": "Yahoo_2317.TW_1798095600_1798700400_query1_0cc24d21de53.json",
           "bytes": 45914
         }
       ],
@@ -283,7 +201,7 @@
             "opening_volume_missing_candidates": 3
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2317.TW?interval=1m&period1=1797490800&period2=1798095600",
-          "file": "Yahoo_2317.TW_1797490800_1798095600_query1_a667d536155f.json",
+          "file": "Yahoo_2317.TW_1797490800_1798095600_query1_4de268c0d863.json",
           "bytes": 57511
         }
       ],
@@ -300,7 +218,7 @@
             "opening_volume_missing_candidates": 3
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2317.TW?interval=1m&period1=1796886000&period2=1797490800",
-          "file": "Yahoo_2317.TW_1796886000_1797490800_query1_98e9ff97d684.json",
+          "file": "Yahoo_2317.TW_1796886000_1797490800_query1_69be453d49e5.json",
           "bytes": 57975
         }
       ],
@@ -316,7 +234,7 @@
             "opening_volume_missing_candidates": 4
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2317.TW?interval=1m&period1=1796281200&period2=1796886000",
-          "file": "Yahoo_2317.TW_1796281200_1796886000_query1_cb5f0a954ab0.json",
+          "file": "Yahoo_2317.TW_1796281200_1796886000_query1_6e8b49a5d486.json",
           "bytes": 58244
         }
       ],
@@ -331,8 +249,8 @@
             "outside_session": 1,
             "opening_volume_missing_candidates": 1
           },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2317.TW?interval=1m&period1=1796126606&period2=1796281200",
-          "file": "Yahoo_2317.TW_1796126606_1796281200_query1_614a590b0289.json",
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2317.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2317.TW_1796125871_1796281200_query1_87c847e6e696.json",
           "bytes": 25137
         }
       ]
@@ -350,7 +268,7 @@
             "opening_volume_missing_candidates": 3
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2454.TW?interval=1m&period1=1798095600&period2=1798700400",
-          "file": "Yahoo_2454.TW_1798095600_1798700400_query1_c43ce6fabff9.json",
+          "file": "Yahoo_2454.TW_1798095600_1798700400_query1_83cfb738c6fc.json",
           "bytes": 48898
         }
       ],
@@ -366,7 +284,7 @@
             "opening_volume_missing_candidates": 4
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2454.TW?interval=1m&period1=1797490800&period2=1798095600",
-          "file": "Yahoo_2454.TW_1797490800_1798095600_query1_25b1bd799525.json",
+          "file": "Yahoo_2454.TW_1797490800_1798095600_query1_1bbaa774ef08.json",
           "bytes": 61990
         }
       ],
@@ -383,7 +301,7 @@
             "opening_volume_missing_candidates": 4
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2454.TW?interval=1m&period1=1796886000&period2=1797490800",
-          "file": "Yahoo_2454.TW_1796886000_1797490800_query1_782ac596f689.json",
+          "file": "Yahoo_2454.TW_1796886000_1797490800_query1_1a4af3475569.json",
           "bytes": 62537
         }
       ],
@@ -399,7 +317,7 @@
             "opening_volume_missing_candidates": 4
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2454.TW?interval=1m&period1=1796281200&period2=1796886000",
-          "file": "Yahoo_2454.TW_1796281200_1796886000_query1_f37bbddca7d4.json",
+          "file": "Yahoo_2454.TW_1796281200_1796886000_query1_6cc7f815fce3.json",
           "bytes": 62779
         }
       ],
@@ -414,8 +332,8 @@
             "outside_session": 1,
             "opening_volume_missing_candidates": 1
           },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2454.TW?interval=1m&period1=1796126606&period2=1796281200",
-          "file": "Yahoo_2454.TW_1796126606_1796281200_query1_1c0d0e188487.json",
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2454.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2454.TW_1796125871_1796281200_query1_5d36ad0efdc5.json",
           "bytes": 27034
         }
       ]
@@ -434,7 +352,7 @@
             "opening_volume_missing_candidates": 4
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2308.TW?interval=1m&period1=1798095600&period2=1798700400",
-          "file": "Yahoo_2308.TW_1798095600_1798700400_query1_fc7069fcea97.json",
+          "file": "Yahoo_2308.TW_1798095600_1798700400_query1_186e71bc2ec9.json",
           "bytes": 49601
         }
       ],
@@ -450,7 +368,7 @@
             "opening_volume_missing_candidates": 4
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2308.TW?interval=1m&period1=1797490800&period2=1798095600",
-          "file": "Yahoo_2308.TW_1797490800_1798095600_query1_bcd8dac20ebc.json",
+          "file": "Yahoo_2308.TW_1797490800_1798095600_query1_dac021a57bad.json",
           "bytes": 62091
         }
       ],
@@ -466,7 +384,7 @@
             "opening_volume_missing_candidates": 3
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2308.TW?interval=1m&period1=1796886000&period2=1797490800",
-          "file": "Yahoo_2308.TW_1796886000_1797490800_query1_d0419307c16b.json",
+          "file": "Yahoo_2308.TW_1796886000_1797490800_query1_7c7f30ec2c00.json",
           "bytes": 58648
         }
       ],
@@ -482,7 +400,7 @@
             "opening_volume_missing_candidates": 5
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2308.TW?interval=1m&period1=1796281200&period2=1796886000",
-          "file": "Yahoo_2308.TW_1796281200_1796886000_query1_32428a74065c.json",
+          "file": "Yahoo_2308.TW_1796281200_1796886000_query1_350106e5efdc.json",
           "bytes": 63013
         }
       ],
@@ -497,8 +415,8 @@
             "outside_session": 1,
             "opening_volume_missing_candidates": 1
           },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2308.TW?interval=1m&period1=1796126606&period2=1796281200",
-          "file": "Yahoo_2308.TW_1796126606_1796281200_query1_97fdc11ab36e.json",
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2308.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2308.TW_1796125871_1796281200_query1_4d948e01d28b.json",
           "bytes": 26740
         }
       ]
@@ -516,7 +434,7 @@
             "opening_volume_missing_candidates": 3
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2382.TW?interval=1m&period1=1798095600&period2=1798700400",
-          "file": "Yahoo_2382.TW_1798095600_1798700400_query1_ca192dcb0ad7.json",
+          "file": "Yahoo_2382.TW_1798095600_1798700400_query1_42830a5323b3.json",
           "bytes": 45793
         }
       ],
@@ -532,7 +450,7 @@
             "opening_volume_missing_candidates": 3
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2382.TW?interval=1m&period1=1797490800&period2=1798095600",
-          "file": "Yahoo_2382.TW_1797490800_1798095600_query1_ba3658426e2b.json",
+          "file": "Yahoo_2382.TW_1797490800_1798095600_query1_e82c0557e7ec.json",
           "bytes": 57356
         }
       ],
@@ -549,7 +467,7 @@
             "opening_volume_missing_candidates": 2
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2382.TW?interval=1m&period1=1796886000&period2=1797490800",
-          "file": "Yahoo_2382.TW_1796886000_1797490800_query1_1ae609edaeb0.json",
+          "file": "Yahoo_2382.TW_1796886000_1797490800_query1_af469e624842.json",
           "bytes": 57152
         }
       ],
@@ -565,7 +483,7 @@
             "opening_volume_missing_candidates": 4
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2382.TW?interval=1m&period1=1796281200&period2=1796886000",
-          "file": "Yahoo_2382.TW_1796281200_1796886000_query1_38f33864a2a7.json",
+          "file": "Yahoo_2382.TW_1796281200_1796886000_query1_b0561dcf885e.json",
           "bytes": 57263
         }
       ],
@@ -580,177 +498,9 @@
             "outside_session": 1,
             "opening_volume_missing_candidates": 1
           },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2382.TW?interval=1m&period1=1796126606&period2=1796281200",
-          "file": "Yahoo_2382.TW_1796126606_1796281200_query1_ef60d2db4ee6.json",
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2382.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2382.TW_1796125871_1796281200_query1_ccb22a9f7eba.json",
           "bytes": 24747
-        }
-      ]
-    ],
-    "1101": [
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1081,
-          "accepted_rows": 949,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 130,
-            "closing_call_wait": 1,
-            "invalid_ohlcv_or_zero_volume": 1,
-            "opening_volume_missing_candidates": 2
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/1101.TW?interval=1m&period1=1798095600&period2=1798700400",
-          "file": "Yahoo_1101.TW_1798095600_1798700400_query1_4c9ccdb7eab0.json",
-          "bytes": 90218
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1351,
-          "accepted_rows": 1298,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 52,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 1
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/1101.TW?interval=1m&period1=1797490800&period2=1798095600",
-          "file": "Yahoo_1101.TW_1797490800_1798095600_query1_813b1c87c769.json",
-          "bytes": 105899
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1351,
-          "accepted_rows": 1319,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 31,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 3
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/1101.TW?interval=1m&period1=1796886000&period2=1797490800",
-          "file": "Yahoo_1101.TW_1796886000_1797490800_query1_5044adc972f6.json",
-          "bytes": 111522
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1351,
-          "accepted_rows": 1261,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 89,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 3
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/1101.TW?interval=1m&period1=1796281200&period2=1796886000",
-          "file": "Yahoo_1101.TW_1796281200_1796886000_query1_e9283cdd5692.json",
-          "bytes": 107656
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 541,
-          "accepted_rows": 520,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 19,
-            "outside_session": 1,
-            "invalid_ohlcv_or_zero_volume": 1,
-            "opening_volume_missing_candidates": 1
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/1101.TW?interval=1m&period1=1796126606&period2=1796281200",
-          "file": "Yahoo_1101.TW_1796126606_1796281200_query1_2088c2133a26.json",
-          "bytes": 47034
-        }
-      ]
-    ],
-    "2618": [
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1081,
-          "accepted_rows": 1052,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 27,
-            "closing_call_wait": 1,
-            "invalid_ohlcv_or_zero_volume": 1,
-            "opening_volume_missing_candidates": 4
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2618.TW?interval=1m&period1=1798095600&period2=1798700400",
-          "file": "Yahoo_2618.TW_1798095600_1798700400_query1_663c424ff9db.json",
-          "bytes": 87777
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1351,
-          "accepted_rows": 1325,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 25,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 3
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2618.TW?interval=1m&period1=1797490800&period2=1798095600",
-          "file": "Yahoo_2618.TW_1797490800_1798095600_query1_443d1f8a96a4.json",
-          "bytes": 110335
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1351,
-          "accepted_rows": 1325,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 23,
-            "closing_call_wait": 2,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 1
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2618.TW?interval=1m&period1=1796886000&period2=1797490800",
-          "file": "Yahoo_2618.TW_1796886000_1797490800_query1_d3d508d06926.json",
-          "bytes": 112009
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1351,
-          "accepted_rows": 1325,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 25,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 3
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2618.TW?interval=1m&period1=1796281200&period2=1796886000",
-          "file": "Yahoo_2618.TW_1796281200_1796886000_query1_5bded22e3ce2.json",
-          "bytes": 112364
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 541,
-          "accepted_rows": 530,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 10,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 1
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2618.TW?interval=1m&period1=1796126606&period2=1796281200",
-          "file": "Yahoo_2618.TW_1796126606_1796281200_query1_788058a5ca81.json",
-          "bytes": 47480
         }
       ]
     ],
@@ -768,7 +518,7 @@
             "opening_volume_missing_candidates": 3
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2884.TW?interval=1m&period1=1798095600&period2=1798700400",
-          "file": "Yahoo_2884.TW_1798095600_1798700400_query1_d14dfbc24949.json",
+          "file": "Yahoo_2884.TW_1798095600_1798700400_query1_ede4f9857028.json",
           "bytes": 83720
         }
       ],
@@ -784,7 +534,7 @@
             "opening_volume_missing_candidates": 2
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2884.TW?interval=1m&period1=1797490800&period2=1798095600",
-          "file": "Yahoo_2884.TW_1797490800_1798095600_query1_84db70857792.json",
+          "file": "Yahoo_2884.TW_1797490800_1798095600_query1_8c337186c74d.json",
           "bytes": 111775
         }
       ],
@@ -801,7 +551,7 @@
             "opening_volume_missing_candidates": 2
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2884.TW?interval=1m&period1=1796886000&period2=1797490800",
-          "file": "Yahoo_2884.TW_1796886000_1797490800_query1_2ef34d741f68.json",
+          "file": "Yahoo_2884.TW_1796886000_1797490800_query1_692222ba851e.json",
           "bytes": 110426
         }
       ],
@@ -817,7 +567,7 @@
             "opening_volume_missing_candidates": 3
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2884.TW?interval=1m&period1=1796281200&period2=1796886000",
-          "file": "Yahoo_2884.TW_1796281200_1796886000_query1_3cd7c675ec56.json",
+          "file": "Yahoo_2884.TW_1796281200_1796886000_query1_e2008c004002.json",
           "bytes": 112062
         }
       ],
@@ -832,341 +582,9 @@
             "outside_session": 1,
             "opening_volume_missing_candidates": 1
           },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2884.TW?interval=1m&period1=1796126606&period2=1796281200",
-          "file": "Yahoo_2884.TW_1796126606_1796281200_query1_65fabff8315e.json",
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2884.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2884.TW_1796125871_1796281200_query1_b6d7e3833f96.json",
           "bytes": 44724
-        }
-      ]
-    ],
-    "3036": [
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1081,
-          "accepted_rows": 1060,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 20,
-            "invalid_ohlcv_or_zero_volume": 1,
-            "opening_volume_missing_candidates": 3
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3036.TW?interval=1m&period1=1798095600&period2=1798700400",
-          "file": "Yahoo_3036.TW_1798095600_1798700400_query1_d14067eb03bf.json",
-          "bytes": 45947
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1351,
-          "accepted_rows": 1325,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 25,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 2
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3036.TW?interval=1m&period1=1797490800&period2=1798095600",
-          "file": "Yahoo_3036.TW_1797490800_1798095600_query1_da97f9193561.json",
-          "bytes": 57541
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1351,
-          "accepted_rows": 1294,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 56,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 3
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3036.TW?interval=1m&period1=1796886000&period2=1797490800",
-          "file": "Yahoo_3036.TW_1796886000_1797490800_query1_9dc13e97c5b5.json",
-          "bytes": 57127
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1351,
-          "accepted_rows": 1265,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 85,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 5
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3036.TW?interval=1m&period1=1796281200&period2=1796886000",
-          "file": "Yahoo_3036.TW_1796281200_1796886000_query1_ff51d49049e1.json",
-          "bytes": 57071
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 541,
-          "accepted_rows": 436,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 104,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 1
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3036.TW?interval=1m&period1=1796126606&period2=1796281200",
-          "file": "Yahoo_3036.TW_1796126606_1796281200_query1_8a53fa1fea94.json",
-          "bytes": 24275
-        }
-      ]
-    ],
-    "3231": [
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1081,
-          "accepted_rows": 1060,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 19,
-            "closing_call_wait": 1,
-            "invalid_ohlcv_or_zero_volume": 1,
-            "opening_volume_missing_candidates": 3
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3231.TW?interval=1m&period1=1798095600&period2=1798700400",
-          "file": "Yahoo_3231.TW_1798095600_1798700400_query1_cf51c680bb4b.json",
-          "bytes": 45911
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1351,
-          "accepted_rows": 1325,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 25,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 4
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3231.TW?interval=1m&period1=1797490800&period2=1798095600",
-          "file": "Yahoo_3231.TW_1797490800_1798095600_query1_fdfd2bf6b6fd.json",
-          "bytes": 57361
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1351,
-          "accepted_rows": 1325,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 24,
-            "closing_call_wait": 1,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 3
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3231.TW?interval=1m&period1=1796886000&period2=1797490800",
-          "file": "Yahoo_3231.TW_1796886000_1797490800_query1_04320dec7e35.json",
-          "bytes": 57969
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1351,
-          "accepted_rows": 1321,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 29,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 4
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3231.TW?interval=1m&period1=1796281200&period2=1796886000",
-          "file": "Yahoo_3231.TW_1796281200_1796886000_query1_83fa15f87302.json",
-          "bytes": 57911
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 541,
-          "accepted_rows": 530,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 10,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 1
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3231.TW?interval=1m&period1=1796126606&period2=1796281200",
-          "file": "Yahoo_3231.TW_1796126606_1796281200_query1_d61b4d372209.json",
-          "bytes": 25033
-        }
-      ]
-    ],
-    "6239": [
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1081,
-          "accepted_rows": 853,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 226,
-            "closing_call_wait": 1,
-            "invalid_ohlcv_or_zero_volume": 1,
-            "opening_volume_missing_candidates": 3
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6239.TW?interval=1m&period1=1798095600&period2=1798700400",
-          "file": "Yahoo_6239.TW_1798095600_1798700400_query1_cff004f4ce13.json",
-          "bytes": 44191
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1351,
-          "accepted_rows": 1212,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 138,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 4
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6239.TW?interval=1m&period1=1797490800&period2=1798095600",
-          "file": "Yahoo_6239.TW_1797490800_1798095600_query1_618255ac3b5b.json",
-          "bytes": 56023
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1351,
-          "accepted_rows": 1260,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 90,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 3
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6239.TW?interval=1m&period1=1796886000&period2=1797490800",
-          "file": "Yahoo_6239.TW_1796886000_1797490800_query1_8ee5eb2d64e9.json",
-          "bytes": 56752
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1351,
-          "accepted_rows": 1257,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 93,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 5
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6239.TW?interval=1m&period1=1796281200&period2=1796886000",
-          "file": "Yahoo_6239.TW_1796281200_1796886000_query1_720e58e141af.json",
-          "bytes": 57108
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 541,
-          "accepted_rows": 510,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 30,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 1
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6239.TW?interval=1m&period1=1796126606&period2=1796281200",
-          "file": "Yahoo_6239.TW_1796126606_1796281200_query1_a8599a892e52.json",
-          "bytes": 24705
-        }
-      ]
-    ],
-    "6278": [
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1081,
-          "accepted_rows": 1048,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 32,
-            "invalid_ohlcv_or_zero_volume": 1,
-            "opening_volume_missing_candidates": 3
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6278.TW?interval=1m&period1=1798095600&period2=1798700400",
-          "file": "Yahoo_6278.TW_1798095600_1798700400_query1_e435e3a73ee5.json",
-          "bytes": 45506
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1351,
-          "accepted_rows": 1255,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 95,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 2
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6278.TW?interval=1m&period1=1797490800&period2=1798095600",
-          "file": "Yahoo_6278.TW_1797490800_1798095600_query1_c8799ac4c7e2.json",
-          "bytes": 56385
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1351,
-          "accepted_rows": 1287,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 63,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 2
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6278.TW?interval=1m&period1=1796886000&period2=1797490800",
-          "file": "Yahoo_6278.TW_1796886000_1797490800_query1_23e29139e06a.json",
-          "bytes": 57078
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 1351,
-          "accepted_rows": 1245,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 104,
-            "closing_call_wait": 1,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 4
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6278.TW?interval=1m&period1=1796281200&period2=1796886000",
-          "file": "Yahoo_6278.TW_1796281200_1796886000_query1_048bd6b3c93b.json",
-          "bytes": 57205
-        }
-      ],
-      [
-        {
-          "status": "ok",
-          "raw_rows": 541,
-          "accepted_rows": 526,
-          "detail": null,
-          "excluded": {
-            "missing_ohlcv": 14,
-            "outside_session": 1,
-            "opening_volume_missing_candidates": 1
-          },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6278.TW?interval=1m&period1=1796126606&period2=1796281200",
-          "file": "Yahoo_6278.TW_1796126606_1796281200_query1_3c6697485d34.json",
-          "bytes": 24928
         }
       ]
     ],
@@ -1184,7 +602,7 @@
             "opening_volume_missing_candidates": 4
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2303.TW?interval=1m&period1=1798095600&period2=1798700400",
-          "file": "Yahoo_2303.TW_1798095600_1798700400_query1_035a218264d8.json",
+          "file": "Yahoo_2303.TW_1798095600_1798700400_query1_9e2a4cb96853.json",
           "bytes": 82353
         }
       ],
@@ -1218,7 +636,7 @@
             "opening_volume_missing_candidates": 2
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2303.TW?interval=1m&period1=1796886000&period2=1797490800",
-          "file": "Yahoo_2303.TW_1796886000_1797490800_query1_215cb09e4a68.json",
+          "file": "Yahoo_2303.TW_1796886000_1797490800_query1_cc037957c14c.json",
           "bytes": 107184
         }
       ],
@@ -1235,7 +653,7 @@
             "opening_volume_missing_candidates": 5
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2303.TW?interval=1m&period1=1796281200&period2=1796886000",
-          "file": "Yahoo_2303.TW_1796281200_1796886000_query1_c5879b0c3ab9.json",
+          "file": "Yahoo_2303.TW_1796281200_1796886000_query1_ea2f1d8bcb55.json",
           "bytes": 108281
         }
       ],
@@ -1250,8 +668,8 @@
             "outside_session": 1,
             "opening_volume_missing_candidates": 1
           },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2303.TW?interval=1m&period1=1796126606&period2=1796281200",
-          "file": "Yahoo_2303.TW_1796126606_1796281200_query1_24f0eea774d7.json",
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2303.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2303.TW_1796125871_1796281200_query1_a45c160fab6d.json",
           "bytes": 44656
         }
       ]
@@ -1269,7 +687,7 @@
             "opening_volume_missing_candidates": 4
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2603.TW?interval=1m&period1=1798095600&period2=1798700400",
-          "file": "Yahoo_2603.TW_1798095600_1798700400_query1_80bfd5d3f179.json",
+          "file": "Yahoo_2603.TW_1798095600_1798700400_query1_318563d3f022.json",
           "bytes": 45321
         }
       ],
@@ -1285,7 +703,7 @@
             "opening_volume_missing_candidates": 4
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2603.TW?interval=1m&period1=1797490800&period2=1798095600",
-          "file": "Yahoo_2603.TW_1797490800_1798095600_query1_411f6deb12b5.json",
+          "file": "Yahoo_2603.TW_1797490800_1798095600_query1_85ee43c257d9.json",
           "bytes": 56544
         }
       ],
@@ -1301,7 +719,7 @@
             "opening_volume_missing_candidates": 3
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2603.TW?interval=1m&period1=1796886000&period2=1797490800",
-          "file": "Yahoo_2603.TW_1796886000_1797490800_query1_6631af70f94a.json",
+          "file": "Yahoo_2603.TW_1796886000_1797490800_query1_249172124b24.json",
           "bytes": 57199
         }
       ],
@@ -1318,7 +736,7 @@
             "opening_volume_missing_candidates": 2
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/2603.TW?interval=1m&period1=1796281200&period2=1796886000",
-          "file": "Yahoo_2603.TW_1796281200_1796886000_query1_0f5b4d03cc1f.json",
+          "file": "Yahoo_2603.TW_1796281200_1796886000_query1_1525bcd3b191.json",
           "bytes": 57292
         }
       ],
@@ -1333,8 +751,8 @@
             "outside_session": 1,
             "opening_volume_missing_candidates": 1
           },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2603.TW?interval=1m&period1=1796126606&period2=1796281200",
-          "file": "Yahoo_2603.TW_1796126606_1796281200_query1_f4d83a297bb1.json",
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2603.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2603.TW_1796125871_1796281200_query1_b74f505eaba6.json",
           "bytes": 25204
         }
       ]
@@ -1352,7 +770,7 @@
             "opening_volume_missing_candidates": 3
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/6488.TWO?interval=1m&period1=1798095600&period2=1798700400",
-          "file": "Yahoo_6488.TWO_1798095600_1798700400_query1_6dc5b9a917f8.json",
+          "file": "Yahoo_6488.TWO_1798095600_1798700400_query1_fa83e1f3b078.json",
           "bytes": 45232
         }
       ],
@@ -1370,7 +788,7 @@
             "invalid_ohlcv_or_zero_volume": 1
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/6488.TWO?interval=1m&period1=1797490800&period2=1798095600",
-          "file": "Yahoo_6488.TWO_1797490800_1798095600_query1_2bbcc03dea98.json",
+          "file": "Yahoo_6488.TWO_1797490800_1798095600_query1_6c18a04694cd.json",
           "bytes": 56610
         }
       ],
@@ -1386,7 +804,7 @@
             "opening_volume_missing_candidates": 3
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/6488.TWO?interval=1m&period1=1796886000&period2=1797490800",
-          "file": "Yahoo_6488.TWO_1796886000_1797490800_query1_9e8d6f01f96f.json",
+          "file": "Yahoo_6488.TWO_1796886000_1797490800_query1_3d318eb76bd2.json",
           "bytes": 57195
         }
       ],
@@ -1403,7 +821,7 @@
             "opening_volume_missing_candidates": 5
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/6488.TWO?interval=1m&period1=1796281200&period2=1796886000",
-          "file": "Yahoo_6488.TWO_1796281200_1796886000_query1_4b93ba12f031.json",
+          "file": "Yahoo_6488.TWO_1796281200_1796886000_query1_6a1aaeb655b8.json",
           "bytes": 57307
         }
       ],
@@ -1418,8 +836,8 @@
             "outside_session": 1,
             "opening_volume_missing_candidates": 1
           },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6488.TWO?interval=1m&period1=1796126606&period2=1796281200",
-          "file": "Yahoo_6488.TWO_1796126606_1796281200_query1_61e8088d0265.json",
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6488.TWO?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_6488.TWO_1796125871_1796281200_query1_d525cf8ccea7.json",
           "bytes": 24960
         }
       ]
@@ -1437,7 +855,7 @@
             "opening_volume_missing_candidates": 2
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/8299.TWO?interval=1m&period1=1798095600&period2=1798700400",
-          "file": "Yahoo_8299.TWO_1798095600_1798700400_query1_f30192a15c2f.json",
+          "file": "Yahoo_8299.TWO_1798095600_1798700400_query1_8e52e6041c21.json",
           "bytes": 49134
         }
       ],
@@ -1453,7 +871,7 @@
             "opening_volume_missing_candidates": 3
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/8299.TWO?interval=1m&period1=1797490800&period2=1798095600",
-          "file": "Yahoo_8299.TWO_1797490800_1798095600_query1_2ee0876a848b.json",
+          "file": "Yahoo_8299.TWO_1797490800_1798095600_query1_0480402b6fe4.json",
           "bytes": 60122
         }
       ],
@@ -1469,7 +887,7 @@
             "opening_volume_missing_candidates": 3
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/8299.TWO?interval=1m&period1=1796886000&period2=1797490800",
-          "file": "Yahoo_8299.TWO_1796886000_1797490800_query1_49a61cf8fc3d.json",
+          "file": "Yahoo_8299.TWO_1796886000_1797490800_query1_060cb439d1d3.json",
           "bytes": 61173
         }
       ],
@@ -1485,7 +903,7 @@
             "opening_volume_missing_candidates": 4
           },
           "url": "https://query1.finance.yahoo.com/v8/finance/chart/8299.TWO?interval=1m&period1=1796281200&period2=1796886000",
-          "file": "Yahoo_8299.TWO_1796281200_1796886000_query1_227a6f51d9e1.json",
+          "file": "Yahoo_8299.TWO_1796281200_1796886000_query1_8ee2fe0f5d94.json",
           "bytes": 60603
         }
       ],
@@ -1500,393 +918,2436 @@
             "outside_session": 1,
             "opening_volume_missing_candidates": 1
           },
-          "url": "https://query1.finance.yahoo.com/v8/finance/chart/8299.TWO?interval=1m&period1=1796126606&period2=1796281200",
-          "file": "Yahoo_8299.TWO_1796126606_1796281200_query1_5be9b3781056.json",
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/8299.TWO?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_8299.TWO_1796125871_1796281200_query1_550264fa8f71.json",
           "bytes": 26427
+        }
+      ]
+    ],
+    "0056": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1054,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 26,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/0056.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_0056.TW_1798095600_1798700400_query1_06014c04ded2.json",
+          "bytes": 94720
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1349,
+          "accepted_rows": 1319,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 28,
+            "closing_call_wait": 1,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/0056.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_0056.TW_1797490800_1798095600_query1_af509d1612af.json",
+          "bytes": 118390
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1349,
+          "accepted_rows": 1317,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 31,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/0056.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_0056.TW_1796886000_1797490800_query1_04976ff4370d.json",
+          "bytes": 119758
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1349,
+          "accepted_rows": 1317,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 31,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/0056.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_0056.TW_1796281200_1796886000_query1_e65428be8abc.json",
+          "bytes": 119002
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 539,
+          "accepted_rows": 526,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 12,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/0056.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_0056.TW_1796125871_1796281200_query1_4d7e7823ec46.json",
+          "bytes": 49594
+        }
+      ]
+    ],
+    "006208": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1079,
+          "accepted_rows": 848,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 230,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/006208.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_006208.TW_1798095600_1798700400_query1_a7ec78c0acf9.json",
+          "bytes": 76244
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1349,
+          "accepted_rows": 1183,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 165,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/006208.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_006208.TW_1797490800_1798095600_query1_9f2cb56e1bf3.json",
+          "bytes": 101459
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1349,
+          "accepted_rows": 1285,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 63,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/006208.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_006208.TW_1796886000_1797490800_query1_9e2feb4b6268.json",
+          "bytes": 107507
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1349,
+          "accepted_rows": 1258,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 90,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/006208.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_006208.TW_1796281200_1796886000_query1_368a5ea2e6c8.json",
+          "bytes": 105175
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 539,
+          "accepted_rows": 484,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 54,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/006208.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_006208.TW_1796125871_1796281200_query1_a279ca2a9340.json",
+          "bytes": 41618
+        }
+      ]
+    ],
+    "00878": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1079,
+          "accepted_rows": 1052,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 26,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/00878.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_00878.TW_1798095600_1798700400_query1_4cc0995d3052.json",
+          "bytes": 96965
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1349,
+          "accepted_rows": 1315,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 33,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/00878.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_00878.TW_1797490800_1798095600_query1_24a7081c249b.json",
+          "bytes": 122224
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1349,
+          "accepted_rows": 1315,
+          "detail": null,
+          "excluded": {
+            "closing_call_wait": 1,
+            "missing_ohlcv": 32,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/00878.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_00878.TW_1796886000_1797490800_query1_dc63a1ff1013.json",
+          "bytes": 121904
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1349,
+          "accepted_rows": 1315,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 33,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/00878.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_00878.TW_1796281200_1796886000_query1_c20d8033a6db.json",
+          "bytes": 121165
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 539,
+          "accepted_rows": 526,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 12,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/00878.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_00878.TW_1796125871_1796281200_query1_b6168d348184.json",
+          "bytes": 50537
+        }
+      ]
+    ],
+    "00919": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1079,
+          "accepted_rows": 1054,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 24,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/00919.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_00919.TW_1798095600_1798700400_query1_ae33d9f93631.json",
+          "bytes": 96705
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1349,
+          "accepted_rows": 1315,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 33,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/00919.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_00919.TW_1797490800_1798095600_query1_bceaaeb0715e.json",
+          "bytes": 122586
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1321,
+          "detail": null,
+          "excluded": {
+            "closing_call_wait": 2,
+            "missing_ohlcv": 27,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/00919.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_00919.TW_1796886000_1797490800_query1_ab384b715ac1.json",
+          "bytes": 121504
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1349,
+          "accepted_rows": 1315,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 33,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/00919.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_00919.TW_1796281200_1796886000_query1_8cbb6d281a04.json",
+          "bytes": 122188
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 528,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 12,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/00919.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_00919.TW_1796125871_1796281200_query1_f258724bbbe8.json",
+          "bytes": 51560
+        }
+      ]
+    ],
+    "3711": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1047,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 32,
+            "closing_call_wait": 1,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3711.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_3711.TW_1798095600_1798700400_query1_1a36137ba9dc.json",
+          "bytes": 45567
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1324,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 25,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4,
+            "invalid_ohlcv_or_zero_volume": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3711.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_3711.TW_1797490800_1798095600_query1_b928e927f7e4.json",
+          "bytes": 57276
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1325,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 24,
+            "closing_call_wait": 1,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3711.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_3711.TW_1796886000_1797490800_query1_182aedd97f76.json",
+          "bytes": 57837
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1321,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 29,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3711.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_3711.TW_1796281200_1796886000_query1_350a85f0affb.json",
+          "bytes": 58007
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 530,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 10,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3711.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_3711.TW_1796125871_1796281200_query1_b2830e413c73.json",
+          "bytes": 25100
+        }
+      ]
+    ],
+    "2357": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1032,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 48,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2357.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_2357.TW_1798095600_1798700400_query1_563dd35983a2.json",
+          "bytes": 44804
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1210,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 140,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2357.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_2357.TW_1797490800_1798095600_query1_e20343ca605b.json",
+          "bytes": 55793
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1280,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 70,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2357.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_2357.TW_1796886000_1797490800_query1_4e1efa728149.json",
+          "bytes": 56541
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1156,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 194,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 5
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2357.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_2357.TW_1796281200_1796886000_query1_435ef35c37ff.json",
+          "bytes": 56336
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 516,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 24,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2357.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2357.TW_1796125871_1796281200_query1_911c23d90cd9.json",
+          "bytes": 24618
+        }
+      ]
+    ],
+    "3008": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 873,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 207,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3008.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_3008.TW_1798095600_1798700400_query1_cd3d479003fb.json",
+          "bytes": 47690
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1040,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 310,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3008.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_3008.TW_1797490800_1798095600_query1_fb0d1b8c2c44.json",
+          "bytes": 59114
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1053,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 297,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3008.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_3008.TW_1796886000_1797490800_query1_19fba2480c6f.json",
+          "bytes": 59589
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1058,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 292,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3008.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_3008.TW_1796281200_1796886000_query1_3d2719144fba.json",
+          "bytes": 60047
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 438,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 102,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3008.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_3008.TW_1796125871_1796281200_query1_0cbe518a870c.json",
+          "bytes": 25975
+        }
+      ]
+    ],
+    "3034": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 820,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 260,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3034.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_3034.TW_1798095600_1798700400_query1_97671e874465.json",
+          "bytes": 43925
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1095,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 255,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3034.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_3034.TW_1797490800_1798095600_query1_334900c383e4.json",
+          "bytes": 55203
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1111,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 238,
+            "closing_call_wait": 1,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3034.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_3034.TW_1796886000_1797490800_query1_678b28f0195a.json",
+          "bytes": 55687
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1064,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 286,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3034.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_3034.TW_1796281200_1796886000_query1_1a6b35931cfa.json",
+          "bytes": 55829
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 451,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 88,
+            "outside_session": 1,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3034.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_3034.TW_1796125871_1796281200_query1_8adc84d0ef1b.json",
+          "bytes": 24324
+        }
+      ]
+    ],
+    "2379": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1060,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 20,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2379.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_2379.TW_1798095600_1798700400_query1_d994687bccdb.json",
+          "bytes": 45735
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1216,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 134,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2379.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_2379.TW_1797490800_1798095600_query1_4cea9af2e234.json",
+          "bytes": 56372
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1318,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 32,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2379.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_2379.TW_1796886000_1797490800_query1_8dc1763b946d.json",
+          "bytes": 57202
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1190,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 160,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2379.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_2379.TW_1796281200_1796886000_query1_1018c099ca6c.json",
+          "bytes": 56480
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 470,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 69,
+            "outside_session": 1,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2379.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2379.TW_1796125871_1796281200_query1_728974946d57.json",
+          "bytes": 24416
+        }
+      ]
+    ],
+    "6669": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1001,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 79,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6669.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_6669.TW_1798095600_1798700400_query1_4ec8ebcf0511.json",
+          "bytes": 48738
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1317,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 32,
+            "closing_call_wait": 1,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6669.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_6669.TW_1797490800_1798095600_query1_a7e30cae0c06.json",
+          "bytes": 62016
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1228,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 122,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6669.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_6669.TW_1796886000_1797490800_query1_bcf482e96dbe.json",
+          "bytes": 61352
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1227,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 123,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6669.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_6669.TW_1796281200_1796886000_query1_01bca38b7478.json",
+          "bytes": 61765
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 511,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 29,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6669.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_6669.TW_1796125871_1796281200_query1_51259dc9c5a8.json",
+          "bytes": 26687
+        }
+      ]
+    ],
+    "3017": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1008,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 72,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3017.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_3017.TW_1798095600_1798700400_query1_c6d61fe1a738.json",
+          "bytes": 48960
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1115,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 235,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3017.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_3017.TW_1797490800_1798095600_query1_6d37fac37c74.json",
+          "bytes": 60006
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1234,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 116,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3017.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_3017.TW_1796886000_1797490800_query1_3c5f4c0e964d.json",
+          "bytes": 61391
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1170,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 180,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3017.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_3017.TW_1796281200_1796886000_query1_7e4937067814.json",
+          "bytes": 61158
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 517,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 23,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3017.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_3017.TW_1796125871_1796281200_query1_cbfe48e144e6.json",
+          "bytes": 26721
+        }
+      ]
+    ],
+    "2345": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 938,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 141,
+            "closing_call_wait": 1,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2345.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_2345.TW_1798095600_1798700400_query1_25f66235606e.json",
+          "bytes": 48445
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1204,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 146,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2345.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_2345.TW_1797490800_1798095600_query1_7e32e8752d6f.json",
+          "bytes": 60958
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1297,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 52,
+            "closing_call_wait": 1,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2345.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_2345.TW_1796886000_1797490800_query1_3eb134d81f37.json",
+          "bytes": 62148
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1277,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 73,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 5
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2345.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_2345.TW_1796281200_1796886000_query1_397a2e186207.json",
+          "bytes": 62393
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 520,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 20,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2345.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2345.TW_1796125871_1796281200_query1_1177259916e5.json",
+          "bytes": 26803
+        }
+      ]
+    ],
+    "2412": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1060,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 19,
+            "closing_call_wait": 1,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2412.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_2412.TW_1798095600_1798700400_query1_0b9bc7090af3.json",
+          "bytes": 45846
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1297,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 53,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2412.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_2412.TW_1797490800_1798095600_query1_d410f27dbfbf.json",
+          "bytes": 56888
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1313,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 36,
+            "closing_call_wait": 1,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2412.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_2412.TW_1796886000_1797490800_query1_8a66e03777aa.json",
+          "bytes": 57384
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1314,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 36,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2412.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_2412.TW_1796281200_1796886000_query1_9077e1d20807.json",
+          "bytes": 57659
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 530,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 10,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2412.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2412.TW_1796125871_1796281200_query1_a18d15e0321e.json",
+          "bytes": 25048
+        }
+      ]
+    ],
+    "2880": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1060,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 19,
+            "closing_call_wait": 1,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2880.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_2880.TW_1798095600_1798700400_query1_599ae420f2fe.json",
+          "bytes": 87709
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1325,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 25,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2880.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_2880.TW_1797490800_1798095600_query1_84a1d6057479.json",
+          "bytes": 110826
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1318,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 31,
+            "closing_call_wait": 1,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2880.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_2880.TW_1796886000_1797490800_query1_24717ae84f3a.json",
+          "bytes": 110716
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1309,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 41,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2880.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_2880.TW_1796281200_1796886000_query1_064866155571.json",
+          "bytes": 109587
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 529,
+          "detail": null,
+          "excluded": {
+            "closing_call_wait": 1,
+            "missing_ohlcv": 10,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2880.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2880.TW_1796125871_1796281200_query1_722039a57851.json",
+          "bytes": 46237
+        }
+      ]
+    ],
+    "2881": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 999,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 80,
+            "closing_call_wait": 1,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2881.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_2881.TW_1798095600_1798700400_query1_67d0ad306187.json",
+          "bytes": 45417
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1325,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 25,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2881.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_2881.TW_1797490800_1798095600_query1_9ea33b025d0a.json",
+          "bytes": 57457
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1320,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 29,
+            "closing_call_wait": 1,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2881.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_2881.TW_1796886000_1797490800_query1_4495377322c5.json",
+          "bytes": 57705
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1314,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 36,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2881.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_2881.TW_1796281200_1796886000_query1_1a03d15c02b2.json",
+          "bytes": 57920
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 530,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 10,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2881.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2881.TW_1796125871_1796281200_query1_28ec4d728712.json",
+          "bytes": 25068
+        }
+      ]
+    ],
+    "2882": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1047,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 32,
+            "closing_call_wait": 1,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2882.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_2882.TW_1798095600_1798700400_query1_925b5614a613.json",
+          "bytes": 82195
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1325,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 25,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2882.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_2882.TW_1797490800_1798095600_query1_e1c9bfe9bb4a.json",
+          "bytes": 103922
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1322,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 27,
+            "closing_call_wait": 1,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2882.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_2882.TW_1796886000_1797490800_query1_62e5f97875fb.json",
+          "bytes": 103598
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1321,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 29,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2882.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_2882.TW_1796281200_1796886000_query1_86a6a09d3660.json",
+          "bytes": 104962
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 530,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 10,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2882.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2882.TW_1796125871_1796281200_query1_ec51d9202def.json",
+          "bytes": 31203
+        }
+      ]
+    ],
+    "2886": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1059,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 20,
+            "closing_call_wait": 1,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2886.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_2886.TW_1798095600_1798700400_query1_8c9e44556f0c.json",
+          "bytes": 87523
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1325,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 25,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2886.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_2886.TW_1797490800_1798095600_query1_fc8b9852fe6a.json",
+          "bytes": 109345
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1321,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 28,
+            "closing_call_wait": 1,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2886.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_2886.TW_1796886000_1797490800_query1_481ca39b8b7b.json",
+          "bytes": 108207
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1310,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 40,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 5
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2886.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_2886.TW_1796281200_1796886000_query1_c28ac721a9ba.json",
+          "bytes": 109763
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 530,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 10,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2886.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2886.TW_1796125871_1796281200_query1_076681e528db.json",
+          "bytes": 46378
+        }
+      ]
+    ],
+    "2891": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1060,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 19,
+            "closing_call_wait": 1,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2891.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_2891.TW_1798095600_1798700400_query1_a316573e6e56.json",
+          "bytes": 89225
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1325,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 25,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2891.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_2891.TW_1797490800_1798095600_query1_e9ece4e56bf2.json",
+          "bytes": 109908
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1325,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 24,
+            "closing_call_wait": 1,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2891.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_2891.TW_1796886000_1797490800_query1_cc7d25b554d4.json",
+          "bytes": 109151
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1325,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 25,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2891.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_2891.TW_1796281200_1796886000_query1_9cda8e941892.json",
+          "bytes": 110661
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 530,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 10,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2891.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2891.TW_1796125871_1796281200_query1_7fd2cbc78848.json",
+          "bytes": 45088
+        }
+      ]
+    ],
+    "2892": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1054,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 25,
+            "closing_call_wait": 1,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2892.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_2892.TW_1798095600_1798700400_query1_f9c54b3cdddf.json",
+          "bytes": 87680
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1321,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 29,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2892.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_2892.TW_1797490800_1798095600_query1_433ffa1ea620.json",
+          "bytes": 110167
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1321,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 29,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2892.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_2892.TW_1796886000_1797490800_query1_bf9d8d1c7062.json",
+          "bytes": 110851
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1324,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 26,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2892.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_2892.TW_1796281200_1796886000_query1_b8a7809f3e3a.json",
+          "bytes": 112774
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 530,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 10,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2892.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2892.TW_1796125871_1796281200_query1_9500c5a566dd.json",
+          "bytes": 46500
+        }
+      ]
+    ],
+    "2609": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1059,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 20,
+            "closing_call_wait": 1,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2609.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_2609.TW_1798095600_1798700400_query1_b75254e81260.json",
+          "bytes": 81960
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1320,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 30,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2609.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_2609.TW_1797490800_1798095600_query1_1a33e03ae217.json",
+          "bytes": 110030
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1294,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 56,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2609.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_2609.TW_1796886000_1797490800_query1_dc5576afc0e6.json",
+          "bytes": 108508
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1261,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 89,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 5
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2609.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_2609.TW_1796281200_1796886000_query1_bc6a32e5beea.json",
+          "bytes": 106063
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 528,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 12,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2609.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2609.TW_1796125871_1796281200_query1_9ac6f67a241a.json",
+          "bytes": 45212
+        }
+      ]
+    ],
+    "2615": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 978,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 101,
+            "closing_call_wait": 1,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2615.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_2615.TW_1798095600_1798700400_query1_98493d590e1f.json",
+          "bytes": 44756
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1261,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 88,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4,
+            "invalid_ohlcv_or_zero_volume": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2615.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_2615.TW_1797490800_1798095600_query1_790dc1f8c254.json",
+          "bytes": 65944
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1292,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 57,
+            "closing_call_wait": 1,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2615.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_2615.TW_1796886000_1797490800_query1_09c965650349.json",
+          "bytes": 95316
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1300,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 50,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2615.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_2615.TW_1796281200_1796886000_query1_6d78087c66c7.json",
+          "bytes": 57428
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 524,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 16,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2615.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2615.TW_1796125871_1796281200_query1_ad9869d83c62.json",
+          "bytes": 24912
+        }
+      ]
+    ],
+    "1301": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1023,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 56,
+            "closing_call_wait": 1,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/1301.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_1301.TW_1798095600_1798700400_query1_d75580b6b81f.json",
+          "bytes": 85928
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1312,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 37,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4,
+            "invalid_ohlcv_or_zero_volume": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/1301.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_1301.TW_1797490800_1798095600_query1_1ee286542b53.json",
+          "bytes": 107553
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1325,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 24,
+            "closing_call_wait": 1,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/1301.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_1301.TW_1796886000_1797490800_query1_1725e7c2efad.json",
+          "bytes": 110095
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1321,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 29,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 5
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/1301.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_1301.TW_1796281200_1796886000_query1_bc489d9e8271.json",
+          "bytes": 110757
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 530,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 10,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/1301.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_1301.TW_1796125871_1796281200_query1_1cb2ea7f8f7d.json",
+          "bytes": 46517
+        }
+      ]
+    ],
+    "1303": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1059,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 20,
+            "closing_call_wait": 1,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/1303.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_1303.TW_1798095600_1798700400_query1_e143257314e1.json",
+          "bytes": 46404
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1324,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 25,
+            "closing_call_wait": 1,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/1303.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_1303.TW_1797490800_1798095600_query1_1f9c69c1804f.json",
+          "bytes": 58357
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1325,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 25,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/1303.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_1303.TW_1796886000_1797490800_query1_5d27fcbcfb0b.json",
+          "bytes": 58518
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1323,
+          "detail": null,
+          "excluded": {
+            "closing_call_wait": 1,
+            "missing_ohlcv": 26,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 5
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/1303.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_1303.TW_1796281200_1796886000_query1_a98aefd2fbc0.json",
+          "bytes": 58737
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 530,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 10,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/1303.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_1303.TW_1796125871_1796281200_query1_78a14811f509.json",
+          "bytes": 25410
+        }
+      ]
+    ],
+    "2002": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1029,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 49,
+            "closing_call_wait": 2,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2002.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_2002.TW_1798095600_1798700400_query1_3c4bb18ebbca.json",
+          "bytes": 89582
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1295,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 55,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2002.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_2002.TW_1797490800_1798095600_query1_1401341e52fb.json",
+          "bytes": 109335
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1325,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 24,
+            "closing_call_wait": 1,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2002.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_2002.TW_1796886000_1797490800_query1_a2192465be00.json",
+          "bytes": 114981
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1278,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 72,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2002.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_2002.TW_1796281200_1796886000_query1_466ef812c24b.json",
+          "bytes": 108935
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 529,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 11,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2002.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2002.TW_1796125871_1796281200_query1_2f475d2cfc3f.json",
+          "bytes": 42269
+        }
+      ]
+    ],
+    "2207": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 284,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 796,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2207.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_2207.TW_1798095600_1798700400_query1_45bc6040907b.json",
+          "bytes": 41648
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 524,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 826,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2207.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_2207.TW_1797490800_1798095600_query1_70bf5ab82de4.json",
+          "bytes": 52728
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 620,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 730,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2207.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_2207.TW_1796886000_1797490800_query1_a1e99dccb720.json",
+          "bytes": 53490
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 438,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 912,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2207.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_2207.TW_1796281200_1796886000_query1_b86ceaa451fb.json",
+          "bytes": 53108
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 138,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 402,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2207.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2207.TW_1796125871_1796281200_query1_066333ed8196.json",
+          "bytes": 22906
+        }
+      ]
+    ],
+    "2395": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1019,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 61,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2395.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_2395.TW_1798095600_1798700400_query1_b831bf52701f.json",
+          "bytes": 44976
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1258,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 92,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2395.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_2395.TW_1797490800_1798095600_query1_383634a1802d.json",
+          "bytes": 56423
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1305,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 45,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2395.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_2395.TW_1796886000_1797490800_query1_5e6a369915fc.json",
+          "bytes": 56871
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1161,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 189,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2395.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_2395.TW_1796281200_1796886000_query1_0e45c784caef.json",
+          "bytes": 56412
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 472,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 68,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2395.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2395.TW_1796125871_1796281200_query1_612e6d41d028.json",
+          "bytes": 24339
+        }
+      ]
+    ],
+    "2912": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 891,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 188,
+            "closing_call_wait": 1,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2912.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_2912.TW_1798095600_1798700400_query1_3e0aa6634308.json",
+          "bytes": 44382
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1077,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 273,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2912.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_2912.TW_1797490800_1798095600_query1_90282586d2dd.json",
+          "bytes": 55059
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 986,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 364,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2912.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_2912.TW_1796886000_1797490800_query1_4a2e634d2144.json",
+          "bytes": 55173
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 821,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 529,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2912.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_2912.TW_1796281200_1796886000_query1_5a066f7da769.json",
+          "bytes": 54781
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 478,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 62,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/2912.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_2912.TW_1796125871_1796281200_query1_99a10db2824f.json",
+          "bytes": 24391
+        }
+      ]
+    ],
+    "3045": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1050,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 29,
+            "closing_call_wait": 1,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3045.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_3045.TW_1798095600_1798700400_query1_8e26d47784ef.json",
+          "bytes": 45484
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1286,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 64,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3045.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_3045.TW_1797490800_1798095600_query1_62c0076e037f.json",
+          "bytes": 56680
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1309,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 40,
+            "closing_call_wait": 1,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3045.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_3045.TW_1796886000_1797490800_query1_a3706aa6e9cf.json",
+          "bytes": 57231
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 999,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 351,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3045.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_3045.TW_1796281200_1796886000_query1_b189489e5304.json",
+          "bytes": 55894
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 482,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 58,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/3045.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_3045.TW_1796125871_1796281200_query1_f0ea7aa74a0a.json",
+          "bytes": 24596
+        }
+      ]
+    ],
+    "6505": [
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1081,
+          "accepted_rows": 1058,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 21,
+            "closing_call_wait": 1,
+            "invalid_ohlcv_or_zero_volume": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6505.TW?interval=1m&period1=1798095600&period2=1798700400",
+          "file": "Yahoo_6505.TW_1798095600_1798700400_query1_b1d536299985.json",
+          "bytes": 83324
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1323,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 27,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 3
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6505.TW?interval=1m&period1=1797490800&period2=1798095600",
+          "file": "Yahoo_6505.TW_1797490800_1798095600_query1_91b01ae47d3d.json",
+          "bytes": 104243
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1325,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 23,
+            "closing_call_wait": 2,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 2
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6505.TW?interval=1m&period1=1796886000&period2=1797490800",
+          "file": "Yahoo_6505.TW_1796886000_1797490800_query1_7e5b08b29a9d.json",
+          "bytes": 105658
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 1351,
+          "accepted_rows": 1295,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 55,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 4
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6505.TW?interval=1m&period1=1796281200&period2=1796886000",
+          "file": "Yahoo_6505.TW_1796281200_1796886000_query1_42b76f0ab445.json",
+          "bytes": 102672
+        }
+      ],
+      [
+        {
+          "status": "ok",
+          "raw_rows": 541,
+          "accepted_rows": 521,
+          "detail": null,
+          "excluded": {
+            "missing_ohlcv": 19,
+            "outside_session": 1,
+            "opening_volume_missing_candidates": 1
+          },
+          "url": "https://query1.finance.yahoo.com/v8/finance/chart/6505.TW?interval=1m&period1=1796125871&period2=1796281200",
+          "file": "Yahoo_6505.TW_1796125871_1796281200_query1_f6f775b42cff.json",
+          "bytes": 43828
         }
       ]
     ]
   },
   "official": {
     "twse": [
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261201&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-01.json",
-        "status": "ok",
-        "bytes": 248217,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261201&response=json",
-        "file": "twse_limits_2026-12-01.json",
-        "status": "ok",
-        "bytes": 136564,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261201&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-01.json",
-        "status": "ok",
-        "bytes": 75135,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261202&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-02.json",
-        "status": "ok",
-        "bytes": 250234,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261202&response=json",
-        "file": "twse_limits_2026-12-02.json",
-        "status": "ok",
-        "bytes": 136603,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261202&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-02.json",
-        "status": "ok",
-        "bytes": 75334,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261203&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-03.json",
-        "status": "ok",
-        "bytes": 247289,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261203&response=json",
-        "file": "twse_limits_2026-12-03.json",
-        "status": "ok",
-        "bytes": 136550,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261203&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-03.json",
-        "status": "ok",
-        "bytes": 74228,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261204&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-04.json",
-        "status": "ok",
-        "bytes": 249403,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261204&response=json",
-        "file": "twse_limits_2026-12-04.json",
-        "status": "ok",
-        "bytes": 136563,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261204&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-04.json",
-        "status": "ok",
-        "bytes": 75026,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261207&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-07.json",
-        "status": "ok",
-        "bytes": 250701,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261207&response=json",
-        "file": "twse_limits_2026-12-07.json",
-        "status": "ok",
-        "bytes": 136754,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261207&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-07.json",
-        "status": "ok",
-        "bytes": 74903,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261208&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-08.json",
-        "status": "ok",
-        "bytes": 246498,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261208&response=json",
-        "file": "twse_limits_2026-12-08.json",
-        "status": "ok",
-        "bytes": 136600,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261208&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-08.json",
-        "status": "ok",
-        "bytes": 74236,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261209&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-09.json",
-        "status": "ok",
-        "bytes": 248403,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261209&response=json",
-        "file": "twse_limits_2026-12-09.json",
-        "status": "ok",
-        "bytes": 136929,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261209&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-09.json",
-        "status": "ok",
-        "bytes": 74022,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261210&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-10.json",
-        "status": "ok",
-        "bytes": 247071,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261210&response=json",
-        "file": "twse_limits_2026-12-10.json",
-        "status": "ok",
-        "bytes": 137054,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261210&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-10.json",
-        "status": "ok",
-        "bytes": 74457,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261211&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-11.json",
-        "status": "ok",
-        "bytes": 252057,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261211&response=json",
-        "file": "twse_limits_2026-12-11.json",
-        "status": "ok",
-        "bytes": 137121,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261211&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-11.json",
-        "status": "ok",
-        "bytes": 75590,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261214&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-14.json",
-        "status": "ok",
-        "bytes": 248985,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261214&response=json",
-        "file": "twse_limits_2026-12-14.json",
-        "status": "ok",
-        "bytes": 136940,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261214&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-14.json",
-        "status": "ok",
-        "bytes": 74529,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261215&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-15.json",
-        "status": "ok",
-        "bytes": 250075,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261215&response=json",
-        "file": "twse_limits_2026-12-15.json",
-        "status": "ok",
-        "bytes": 137004,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261215&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-15.json",
-        "status": "ok",
-        "bytes": 74692,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261216&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-16.json",
-        "status": "ok",
-        "bytes": 248443,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261216&response=json",
-        "file": "twse_limits_2026-12-16.json",
-        "status": "ok",
-        "bytes": 136959,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261216&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-16.json",
-        "status": "ok",
-        "bytes": 76330,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261217&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-17.json",
-        "status": "ok",
-        "bytes": 248768,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261217&response=json",
-        "file": "twse_limits_2026-12-17.json",
-        "status": "ok",
-        "bytes": 137059,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261217&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-17.json",
-        "status": "ok",
-        "bytes": 74750,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261218&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-18.json",
-        "status": "ok",
-        "bytes": 250258,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261218&response=json",
-        "file": "twse_limits_2026-12-18.json",
-        "status": "ok",
-        "bytes": 137466,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261218&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-18.json",
-        "status": "ok",
-        "bytes": 75623,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261221&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-21.json",
-        "status": "ok",
-        "bytes": 249445,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261221&response=json",
-        "file": "twse_limits_2026-12-21.json",
-        "status": "ok",
-        "bytes": 137611,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261221&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-21.json",
-        "status": "ok",
-        "bytes": 75058,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261222&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-22.json",
-        "status": "ok",
-        "bytes": 249514,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261222&response=json",
-        "file": "twse_limits_2026-12-22.json",
-        "status": "ok",
-        "bytes": 137798,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261222&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-22.json",
-        "status": "ok",
-        "bytes": 74217,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261223&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-23.json",
-        "status": "ok",
-        "bytes": 251320,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261223&response=json",
-        "file": "twse_limits_2026-12-23.json",
-        "status": "ok",
-        "bytes": 137802,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261223&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-23.json",
-        "status": "ok",
-        "bytes": 74393,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261224&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-24.json",
-        "status": "ok",
-        "bytes": 247660,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261224&response=json",
-        "file": "twse_limits_2026-12-24.json",
-        "status": "ok",
-        "bytes": 137676,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261224&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-24.json",
-        "status": "ok",
-        "bytes": 73953,
-        "detail": null
-      },
       {
         "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261225&type=ALLBUT0999&response=json",
         "file": "twse_daily_2026-12-25.json",
@@ -1909,83 +3370,6 @@
         "detail": "官方回應無符合該查詢日的資料或欄位"
       },
       {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261228&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-28.json",
-        "status": "ok",
-        "bytes": 249549,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261228&response=json",
-        "file": "twse_limits_2026-12-28.json",
-        "status": "ok",
-        "bytes": 137725,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261228&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-28.json",
-        "status": "ok",
-        "bytes": 74168,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261229&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-29.json",
-        "status": "ok",
-        "bytes": 248360,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261229&response=json",
-        "file": "twse_limits_2026-12-29.json",
-        "status": "ok",
-        "bytes": 137699,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261229&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-29.json",
-        "status": "ok",
-        "bytes": 73808,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261230&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-30.json",
-        "status": "ok",
-        "bytes": 247967,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261230&response=json",
-        "file": "twse_limits_2026-12-30.json",
-        "status": "ok",
-        "bytes": 137725,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261230&selectType=All&response=json",
-        "file": "twse_daytrade_2026-12-30.json",
-        "status": "ok",
-        "bytes": 73090,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=20261231&type=ALLBUT0999&response=json",
-        "file": "twse_daily_2026-12-31.json",
-        "status": "ok",
-        "bytes": 248600,
-        "detail": null
-      },
-      {
-        "url": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261231&response=json",
-        "file": "twse_limits_2026-12-31.json",
-        "status": "ok",
-        "bytes": 137793,
-        "detail": null
-      },
-      {
         "url": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261231&selectType=All&response=json",
         "file": "twse_daytrade_2026-12-31.json",
         "status": "ok",
@@ -1994,293 +3378,6 @@
       }
     ],
     "tpex": [
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F11%2F24&id=&response=json",
-        "file": "tpex_daily_2026-11-24.json",
-        "status": "ok",
-        "bytes": 2001033,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F11%2F25&id=&response=json",
-        "file": "tpex_daily_2026-11-25.json",
-        "status": "ok",
-        "bytes": 2015178,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F11%2F26&id=&response=json",
-        "file": "tpex_daily_2026-11-26.json",
-        "status": "ok",
-        "bytes": 2017282,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F11%2F27&id=&response=json",
-        "file": "tpex_daily_2026-11-27.json",
-        "status": "unavailable",
-        "bytes": 2771872,
-        "detail": "curl: (92) HTTP/2 stream 1 was not closed cleanly: INTERNAL_ERROR (err 2)\ncurl: (22) The requested URL returned error: 522"
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F11%2F30&id=&response=json",
-        "file": "tpex_daily_2026-11-30.json",
-        "status": "ok",
-        "bytes": 2006075,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F01&id=&response=json",
-        "file": "tpex_daily_2026-12-01.json",
-        "status": "ok",
-        "bytes": 2020406,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F01&response=json",
-        "file": "tpex_daytrade_2026-12-01.json",
-        "status": "ok",
-        "bytes": 21146,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F02&id=&response=json",
-        "file": "tpex_daily_2026-12-02.json",
-        "status": "ok",
-        "bytes": 2020134,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F02&response=json",
-        "file": "tpex_daytrade_2026-12-02.json",
-        "status": "ok",
-        "bytes": 21212,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F03&id=&response=json",
-        "file": "tpex_daily_2026-12-03.json",
-        "status": "unavailable",
-        "bytes": 2838009,
-        "detail": "curl: (92) HTTP/2 stream 1 was not closed cleanly: INTERNAL_ERROR (err 2)"
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F03&response=json",
-        "file": "tpex_daytrade_2026-12-03.json",
-        "status": "ok",
-        "bytes": 21266,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F04&id=&response=json",
-        "file": "tpex_daily_2026-12-04.json",
-        "status": "ok",
-        "bytes": 2021977,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F04&response=json",
-        "file": "tpex_daytrade_2026-12-04.json",
-        "status": "ok",
-        "bytes": 21222,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F07&id=&response=json",
-        "file": "tpex_daily_2026-12-07.json",
-        "status": "ok",
-        "bytes": 2008333,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F07&response=json",
-        "file": "tpex_daytrade_2026-12-07.json",
-        "status": "ok",
-        "bytes": 21198,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F08&id=&response=json",
-        "file": "tpex_daily_2026-12-08.json",
-        "status": "ok",
-        "bytes": 2022502,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F08&response=json",
-        "file": "tpex_daytrade_2026-12-08.json",
-        "status": "ok",
-        "bytes": 21198,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F09&id=&response=json",
-        "file": "tpex_daily_2026-12-09.json",
-        "status": "ok",
-        "bytes": 2026573,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F09&response=json",
-        "file": "tpex_daytrade_2026-12-09.json",
-        "status": "ok",
-        "bytes": 21152,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F10&id=&response=json",
-        "file": "tpex_daily_2026-12-10.json",
-        "status": "ok",
-        "bytes": 2026104,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F10&response=json",
-        "file": "tpex_daytrade_2026-12-10.json",
-        "status": "ok",
-        "bytes": 21098,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F11&id=&response=json",
-        "file": "tpex_daily_2026-12-11.json",
-        "status": "ok",
-        "bytes": 2009883,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F11&response=json",
-        "file": "tpex_daytrade_2026-12-11.json",
-        "status": "ok",
-        "bytes": 21194,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F14&id=&response=json",
-        "file": "tpex_daily_2026-12-14.json",
-        "status": "unavailable",
-        "bytes": 3476703,
-        "detail": "curl: (92) HTTP/2 stream 1 was not closed cleanly: INTERNAL_ERROR (err 2)"
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F14&response=json",
-        "file": "tpex_daytrade_2026-12-14.json",
-        "status": "ok",
-        "bytes": 21221,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F15&id=&response=json",
-        "file": "tpex_daily_2026-12-15.json",
-        "status": "ok",
-        "bytes": 2019402,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F15&response=json",
-        "file": "tpex_daytrade_2026-12-15.json",
-        "status": "ok",
-        "bytes": 21344,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F16&id=&response=json",
-        "file": "tpex_daily_2026-12-16.json",
-        "status": "ok",
-        "bytes": 2021999,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F16&response=json",
-        "file": "tpex_daytrade_2026-12-16.json",
-        "status": "ok",
-        "bytes": 21446,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F17&id=&response=json",
-        "file": "tpex_daily_2026-12-17.json",
-        "status": "ok",
-        "bytes": 2027430,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F17&response=json",
-        "file": "tpex_daytrade_2026-12-17.json",
-        "status": "ok",
-        "bytes": 21362,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F18&id=&response=json",
-        "file": "tpex_daily_2026-12-18.json",
-        "status": "ok",
-        "bytes": 2012294,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F18&response=json",
-        "file": "tpex_daytrade_2026-12-18.json",
-        "status": "ok",
-        "bytes": 21232,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F21&id=&response=json",
-        "file": "tpex_daily_2026-12-21.json",
-        "status": "ok",
-        "bytes": 2016222,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F21&response=json",
-        "file": "tpex_daytrade_2026-12-21.json",
-        "status": "ok",
-        "bytes": 21240,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F22&id=&response=json",
-        "file": "tpex_daily_2026-12-22.json",
-        "status": "ok",
-        "bytes": 2032876,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F22&response=json",
-        "file": "tpex_daytrade_2026-12-22.json",
-        "status": "ok",
-        "bytes": 21288,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F23&id=&response=json",
-        "file": "tpex_daily_2026-12-23.json",
-        "status": "ok",
-        "bytes": 2031741,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F23&response=json",
-        "file": "tpex_daytrade_2026-12-23.json",
-        "status": "ok",
-        "bytes": 21270,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F24&id=&response=json",
-        "file": "tpex_daily_2026-12-24.json",
-        "status": "ok",
-        "bytes": 2019175,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F24&response=json",
-        "file": "tpex_daytrade_2026-12-24.json",
-        "status": "ok",
-        "bytes": 21288,
-        "detail": null
-      },
       {
         "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F25&id=&response=json",
         "file": "tpex_daily_2026-12-25.json",
@@ -2293,63 +3390,7 @@
         "file": "tpex_daytrade_2026-12-25.json",
         "status": "unavailable",
         "bytes": 243,
-        "detail": "官方回應無符合該查詢日的資料或欄位"
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F28&id=&response=json",
-        "file": "tpex_daily_2026-12-28.json",
-        "status": "ok",
-        "bytes": 2026544,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F28&response=json",
-        "file": "tpex_daytrade_2026-12-28.json",
-        "status": "ok",
-        "bytes": 21292,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F29&id=&response=json",
-        "file": "tpex_daily_2026-12-29.json",
-        "status": "ok",
-        "bytes": 2040049,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F29&response=json",
-        "file": "tpex_daytrade_2026-12-29.json",
-        "status": "ok",
-        "bytes": 21324,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F30&id=&response=json",
-        "file": "tpex_daily_2026-12-30.json",
-        "status": "ok",
-        "bytes": 2044206,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F30&response=json",
-        "file": "tpex_daytrade_2026-12-30.json",
-        "status": "ok",
-        "bytes": 21372,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026%2F12%2F31&id=&response=json",
-        "file": "tpex_daily_2026-12-31.json",
-        "status": "ok",
-        "bytes": 2027442,
-        "detail": null
-      },
-      {
-        "url": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F31&response=json",
-        "file": "tpex_daytrade_2026-12-31.json",
-        "status": "ok",
-        "bytes": 21345,
-        "detail": null
+        "detail": "curl: (35) OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to www.tpex.org.tw:443"
       }
     ]
   }
