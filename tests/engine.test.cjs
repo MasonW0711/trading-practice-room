@@ -107,11 +107,16 @@ test('舊版部位可先平 ATM 最近一口，剩餘口可再全平或打停損
   assert.equal(E.unitOf('2330'), '張');
 });
 
-test('舊版手動平倉用開盤價，開收不同時不以收盤價成交', () => {
-  const p = E.enter('TX', 1, bar(1, 100, 100, 100, 100), plan([leg(3, 6)]));
-  E.flatten(p, bar(2, 101, 110, 95, 108), 'manual');
-  assert.equal(p.legs[0].exit.price, 101);
-  assert.equal(p.legs[0].exit.reason, 'manual');
+test('舊版手動平倉用開盤價，收盤平倉用收盤價', () => {
+  const manual = E.enter('TX', 1, bar(1, 100, 100, 100, 100), plan([leg(3, 6)]));
+  E.flatten(manual, bar(2, 101, 110, 95, 108), 'manual');
+  assert.equal(manual.legs[0].exit.price, 101);
+  assert.equal(manual.legs[0].exit.reason, 'manual');
+
+  const close = E.enter('TX', 1, bar(1, 100, 100, 100, 100), plan([leg(3, 6)]));
+  E.flatten(close, bar(2, 101, 110, 95, 108), 'close');
+  assert.equal(close.legs[0].exit.price, 108);
+  assert.equal(close.legs[0].exit.reason, 'close');
 });
 
 test('三口先手動平第一口後，第二口停利才觸發其餘保本', () => {

@@ -396,3 +396,14 @@ test('績效 CSV 輸出 limitsEstimated 漲跌停估算標記', () => {
   const rows = csv.filter(row => row.種類 === '操作' && row.商品 === '2330');
   assert.deepEqual(rows.map(row => row.漲跌停為估算).sort(), ['否', '是']);
 });
+
+test('績效能依 limitsEstimated 篩選估算／非估算筆數', () => {
+  const estimated = trade('est', '2330', 1000, 800, { limitsEstimated: true });
+  const official = trade('off', '2330', 500, 400, { limitsEstimated: false });
+  const yes = Performance.build([estimated, official], {}, { limitsEstimated: 'yes' });
+  const no = Performance.build([estimated, official], {}, { limitsEstimated: 'no' });
+  assert.equal(yes.rows.length, 1);
+  assert.equal(yes.rows[0].record.limitsEstimated, true);
+  assert.equal(no.rows.length, 1);
+  assert.equal(no.rows[0].record.limitsEstimated, false);
+});

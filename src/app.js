@@ -274,42 +274,53 @@
     try { localStorage.removeItem(practiceSessionKey(symbol)); } catch { /* ignore */ }
   }
 
+  function mergePracticeOverlay(symbol, sessions) {
+    const practiced = readPracticeSession(symbol);
+    if (!practiced?.session?.rows?.length) return sessions.slice();
+    rememberLiveCatalog(symbol, practiced.catalog || liveCatalog[symbol] || { label: symbol });
+    const list = sessions.slice();
+    const index = list.findIndex(item => item.id === practiced.session.id);
+    if (index >= 0) list[index] = practiced.session;
+    else list.push(practiced.session);
+    return list;
+  }
+
+  function usePracticeSessionOnly(symbol) {
+    const practiced = readPracticeSession(symbol);
+    if (!practiced?.session?.rows?.length) return null;
+    rememberLiveCatalog(symbol, practiced.catalog || liveCatalog[symbol] || { label: symbol });
+    embedded[symbol] = [practiced.session];
+    return { status: 'ok', sessions: embedded[symbol] };
+  }
+
   async function restoreMarket(symbol) {
     if (!symbol) return { status: 'ok', sessions: [] };
     if (!E.isStock(symbol) || listedStock(symbol) || manifest[symbol]) return ensureLoaded(symbol);
-    const practiced = readPracticeSession(symbol);
-    if (practiced?.session?.rows?.length) {
-      rememberLiveCatalog(symbol, practiced.catalog || liveCatalog[symbol] || { label: symbol });
-      const existing = embedded[symbol] || [];
-      if (!existing.some(item => item.id === practiced.session.id)) {
-        embedded[symbol] = [...existing, practiced.session];
-      } else embedded[symbol] = existing;
-      return { status: 'ok', sessions: embedded[symbol] };
-    }
+    // 先取完整快取／Worker 行情，再用本機保存的當日覆蓋同 id；只有抓不到才單用本機那天。
     const cached = await readQuoteCache(symbol);
     if (cached?.sessions?.length) {
       rememberLiveCatalog(symbol, cached.catalog || liveCatalog[symbol] || { label: symbol });
-      embedded[symbol] = cached.sessions;
-      return { status: 'ok', sessions: cached.sessions };
+      embedded[symbol] = mergePracticeOverlay(symbol, cached.sessions);
+      return { status: 'ok', sessions: embedded[symbol] };
     }
     if (WORKER_URL) {
-      const loaded = await loadLive(symbol);
-      // 開機還原抓不到時當缺行情，保留進行中回合；主動選股才顯示暫時抓不到。
-      return loaded.status === 'error' ? { status: 'missing', sessions: [] } : loaded;
+      const loaded = await loadLive(symbol, { quiet: true });
+      if (loaded.status === 'ok' && loaded.sessions.length) return loaded;
+      return usePracticeSessionOnly(symbol) || { status: 'missing', sessions: [] };
     }
-    return { status: 'missing', sessions: [] };
+    return usePracticeSessionOnly(symbol) || { status: 'missing', sessions: [] };
   }
-  async function loadLive(symbol) {
+  async function loadLive(symbol, { quiet = false } = {}) {
     if (listedStock(symbol) && manifest[symbol]) return ensureLoaded(symbol);
     if (!WORKER_URL) {
-      notice('即時抓取尚未啟用', true);
+      if (!quiet) notice('即時抓取尚未啟用', true);
       return { status: 'missing', sessions: [] };
     }
     const cached = await readQuoteCache(symbol);
     if (cached?.sessions?.length) {
       rememberLiveCatalog(symbol, cached.catalog);
-      embedded[symbol] = cached.sessions;
-      return { status: 'ok', sessions: cached.sessions };
+      embedded[symbol] = mergePracticeOverlay(symbol, cached.sessions);
+      return { status: 'ok', sessions: embedded[symbol] };
     }
     showLoad('正在即時抓取…');
     try {
@@ -325,11 +336,13 @@
       const payload = await response.json();
       if (!response.ok || !payload?.sessions?.length || !payload.catalog) throw new Error('live');
       rememberLiveCatalog(symbol, payload.catalog);
-      embedded[symbol] = payload.sessions;
+      embedded[symbol] = mergePracticeOverlay(symbol, payload.sessions);
       await writeQuoteCache(symbol, payload);
-      return { status: 'ok', sessions: payload.sessions };
+      return { status: 'ok', sessions: embedded[symbol] };
     } catch {
-      notice('暫時抓不到，稍後再試', true);
+      const fallback = usePracticeSessionOnly(symbol);
+      if (fallback) return fallback;
+      if (!quiet) notice('暫時抓不到，稍後再試', true);
       return { status: 'error', sessions: [] };
     } finally {
       showLoad('');
@@ -363,8 +376,17 @@
     box.replaceChildren(...buttons);
     box.hidden = buttons.length === 0;
   }
+  function hasUnfinishedActive() {
+    const a = active();
+    return Boolean(a && !a.ended);
+  }
+
   async function chooseStock(symbol, live = false) {
-    if (readOnly || running() || document.body.dataset.busy === '1') return;
+    if (readOnly || document.body.dataset.busy === '1') return;
+    if (hasUnfinishedActive()) {
+      notice('請先結束目前回合，再改選商品。進行中的持倉不會無聲消失。', true);
+      return;
+    }
     document.body.dataset.busy = '1';
     $('draw').disabled = true;
     try {
@@ -380,7 +402,7 @@
         }
       }
       // 載入期間若已開始回合或被改成唯讀，不可清掉進行中狀態。
-      if (readOnly || running()) return;
+      if (readOnly || hasUnfinishedActive()) return;
       const s = settings();
       s.atmBook = { ...s.atmBook, [s.symbol]: s.atm };
       s.symbol = symbol;
@@ -588,10 +610,12 @@
     $('start').querySelector('[value="us"]').hidden = market === 'stock';
     $('fixedWrap').hidden = s.start !== 'fixed';
     $('periodBWrap').hidden = s.layout === 'single';
-    $('symbol').disabled = readOnly || running();
-    $('market').disabled = readOnly || running();
-    $('start').disabled = readOnly || running();
-    $('fixed').disabled = readOnly || running();
+    const lockProduct = readOnly || hasUnfinishedActive();
+    $('symbol').disabled = lockProduct;
+    $('market').disabled = lockProduct;
+    $('start').disabled = lockProduct;
+    $('fixed').disabled = lockProduct;
+    if ($('stockSearch')) $('stockSearch').disabled = lockProduct;
     refreshRemaining();
     for (const id of ['layout', 'periodA', 'periodB', 'speed']) $(id).disabled = readOnly;
     $('charts').dataset.layout = s.layout;
@@ -763,8 +787,15 @@
   }
 
   function estimatedLimitsExceeded(source, product) {
-    const band = estimatedBand(source, product);
-    if (!band || !Array.isArray(source?.rows)) return false;
+    if (!estimatedLimits(source) || !Array.isArray(source?.rows)) return false;
+    let band = estimatedBand(source, product);
+    if (!band) {
+      // stockLimits 無法取整時改用來源上下限；仍不可用則整天僅供回放。
+      const up = Number(source.limits?.up);
+      const down = Number(source.limits?.down);
+      if (!Number.isFinite(up) || !Number.isFinite(down) || down <= 0 || up < down) return true;
+      band = { up, down };
+    }
     return source.rows.some(row => [1, 2, 3, 4].some(index => {
       const value = row[index];
       return Number.isFinite(value) && (value < band.down || value > band.up);
@@ -783,6 +814,8 @@
       if (computed) {
         return { ...source.limits, up: computed.up, down: computed.down, settlement: computed.settlement };
       }
+      // 估算卻算不出合法 ±10% 帶 → 僅供回放。
+      return null;
     }
     const down = E.snapPrice(source.limits.down, 1, product);
     const up = E.snapPrice(source.limits.up, -1, product);
@@ -852,7 +885,7 @@
     $('play').disabled = readOnly || !isRunning || Boolean(timer) || terminal;
     $('pause').disabled = !timer;
     $('next').disabled = readOnly || !isRunning;
-    $('finish').disabled = readOnly || (!isRunning && !stranded);
+    $('finish').disabled = readOnly || (!isRunning && !stranded && !loadFailed);
     $('finish').textContent = terminal ? '完成回合' : position ? '結束並平倉' : '結束本回合';
     const showRetry = (stranded || loadFailed) && !readOnly;
     $('retryQuote').hidden = !showRetry;
@@ -1008,7 +1041,7 @@
     } else if (isRunning && position) {
       gate.hidden = false;
       gate.textContent = openLegs.length > 1
-        ? `目前有持倉。可用下方「全部平倉」或「${stock ? '平掉 1 張' : '平掉 1 口'}」，或等停損／停利自動出場。`
+        ? `目前有持倉。可用下方「全部平倉」或「${stock ? (position.direction < 0 ? '買回 1 張' : '平掉 1 張') : '平掉 1 口'}」，或等停損／停利自動出場。`
         : '目前有持倉。可用下方「全部平倉」，或等停損／停利自動出場；也可調整停損停利。';
       const el = $('orderFeedback');
       el.textContent = orderMessage;
@@ -1326,15 +1359,13 @@
     return true;
   }
 
-  function incompleteTaipeiSession(day) {
-    // 台北時間 13:30 前，當天分 K 尚未收盤，抽取時排除。
-    if (!day) return false;
-    const taipei = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei' }));
-    const y = taipei.getFullYear();
-    const m = String(taipei.getMonth() + 1).padStart(2, '0');
-    const d = String(taipei.getDate()).padStart(2, '0');
-    if (day !== `${y}-${m}-${d}`) return false;
-    return taipei.getHours() * 60 + taipei.getMinutes() < 13 * 60 + 30;
+  function incompleteSessionData(candidate) {
+    // 依資料本身判斷：最後一根接近 13:24，或已有 13:30 撮合，才算完整可抽。
+    if (!candidate?.rows?.length) return true;
+    if (candidate.closeAuction?.available || candidate.rows.at(-1)?.[6] === 'auction') return false;
+    const last = [...candidate.rows].reverse().find(row => row[6] !== 'auction') || candidate.rows.at(-1);
+    const wall = E.clock(last[0]);
+    return wall < '13:24';
   }
 
   function drawCandidates(s) {
@@ -1353,7 +1384,7 @@
     const fresh = new Map();
     const sessions = available(s.symbol);
     for (const candidate of sessions) {
-      if (incompleteTaipeiSession(candidate.day)) continue;
+      if (E.isStock(s.symbol) && incompleteSessionData(candidate)) continue;
       const index = E.startingIndex(candidate, s);
       if (index < 0) continue;
       if (!groups.has(candidate.day)) groups.set(candidate.day, []);
@@ -1411,9 +1442,11 @@
     const eligible = leastSeen.length > 1 ? leastSeen.filter(day => day !== previous) : leastSeen;
     const selected = groups.get(eligible[Math.floor(Math.random() * eligible.length)]);
     const { candidate, index, exposure, crossRevealed, warmupRevealed } = selected[Math.floor(Math.random() * selected.length)];
-    const firstMinute = candidate.rows[index][0];
+    const firstRow = candidate.rows[index];
+    const firstMinute = firstRow[0];
     state.active = { id: uid(), symbol: s.symbol, key: candidate.id, contract: candidate.contract,
-      index, cursor: firstMinute,
+      index, cursor: firstMinute, lastBar: firstRow.slice(), lastDay: candidate.day,
+      lastLimits: sessionTradeLimits(candidate, E.productFor(s.symbol, candidate.day)),
       position: null, shadows: [], pending: null, ended: false };
     state.rounds.push({ id: active().id, ...exposure, marketTo: firstMinute, crossRevealed, warmupRevealed,
       warmupTracking: true, warmupSeen: [],
@@ -1550,8 +1583,10 @@
     if (direction) {
       const warning = [orderRisk(prepared.plan, direction).warning,
         costWarnings(prepared.costs?.find(item => item.direction === direction))].filter(Boolean).join('、');
+      const tradeRecord = recordBase('trade', reason, selected, prepared);
+      tradeRecord.limitsEstimated = E.isStock(active().symbol) ? estimatedLimits(session()) : false;
       active().pending = { side: direction, atm: prepared.plan, rules: E.executionRules(settings(), currentSymbol()),
-        record: recordBase('trade', reason, selected, prepared) };
+        record: tradeRecord };
       if (prepared.basePlan.auto && prepared.basePlan.costFloor) active().pending.basePlan = prepared.basePlan;
       active().lastTrade = null;
       active().lastObserve = null;
@@ -1602,6 +1637,17 @@
       for (const leg of branch.legs) {
         if (leg.exit) continue;
         mutate(leg);
+      }
+    }
+  }
+
+  function syncBreakEvenStops(position) {
+    if (!position?.atm?.be) return;
+    for (const branch of [position, position.alternate].filter(Boolean)) {
+      const trigger = branch.legs.find(leg => !leg.exit || leg.exit?.reason !== 'manual');
+      if (trigger?.exit?.reason !== 'target') continue;
+      for (const leg of branch.legs) {
+        if (!leg.exit && !leg.pendingExit) leg.stop = position.entry;
       }
     }
   }
@@ -1718,6 +1764,7 @@
           notice('手動平倉已成交。' + warning);
           showOrderFeedback(`已平掉 ${before} ${unit}。` + warning);
         } else if (filled) {
+          syncBreakEvenStops(a.position);
           notice(`已平掉 ${filled} ${unit}，其餘繼續持倉。` + warning);
           showOrderFeedback(`已平掉 ${filled} ${unit}，其餘繼續持倉。` + warning);
         } else if (a.position.flattenStatus === 'locked') {
@@ -1728,6 +1775,7 @@
         const before = a.position.legs.filter(leg => !leg.exit).length;
         E.flatten(a.position, row, 'manual', flattenQty);
         const filled = before - a.position.legs.filter(leg => !leg.exit).length;
+        if (filled) syncBreakEvenStops(a.position);
         if (a.position.legs.every(leg => leg.exit)) {
           commitTrade(true);
           showOrderFeedback(`已平掉 ${filled || before} ${unit}。`);
@@ -1768,12 +1816,13 @@
     } : {
       legacy: true, direction: position.direction, entry: position.entry,
       legs: position.legs.map(({ exit, ...leg }) => {
+        if (!exit) return { ...leg, exit: null };
         const { minute, ...fill } = exit;
-        return { ...leg, exit: { ...fill, time: E.clock(minute + 1) } };
+        return { ...leg, exit: { ...fill, time: E.clock((minute ?? 0) + 1) } };
       }),
     };
     const source = session();
-    const limitsEstimated = previous?.limitsEstimated ??
+    const limitsEstimated = position.record?.limitsEstimated ?? previous?.limitsEstimated ??
       (E.isStock(position.symbol) ? estimatedLimits(source) : false);
     const record = { ...position.record, ...details, day: previous?.day ?? null,
       limitsEstimated: Boolean(limitsEstimated),
@@ -1791,6 +1840,7 @@
     writeTrade(position);
     if (isNew(position) && Execution.done(position) && !Execution.alternativeDone(position)) a.shadows.push(position);
     a.position = null;
+    showOrderFeedback('出場已記入練習紀錄。');
     return true;
   }
 
@@ -1851,6 +1901,26 @@
     renderPractice();
   }
 
+  function reconcileActiveSession() {
+    const a = active();
+    if (!a || a.ended) return { ok: false, reason: 'none' };
+    const current = Object.hasOwn(E.products, a.symbol) ? session() : null;
+    if (current && a.cursor != null) {
+      const index = current.rows.findIndex(row => row[0] === a.cursor);
+      if (index >= 0) a.index = index;
+    }
+    if (!current || !latest()) return { ok: false, reason: 'missing' };
+    if (a.lastBar?.[0] !== latest()[0]) {
+      a.lastBar = latest().slice();
+      a.lastDay = current.day;
+      a.lastLimits = sessionTradeLimits(current);
+    }
+    if (persistenceIssue && /沒有可用行情|讀不到|重新抓取|暫時抓不到/.test(persistenceIssue)) {
+      persistenceIssue = '';
+    }
+    return { ok: true, reason: 'ok' };
+  }
+
   async function retryQuote() {
     const a = active();
     if (readOnly || !a || a.ended) return;
@@ -1858,8 +1928,17 @@
       ? await ensureLoaded(a.symbol)
       : await loadLive(a.symbol);
     if (loaded.status === 'ok' && loaded.sessions.length) {
-      persistPracticeSession();
-      notice('行情已恢復，可繼續練習。');
+      const rebound = reconcileActiveSession();
+      if (rebound.ok) {
+        persistPracticeSession();
+        notice('行情已恢復，可繼續練習。');
+      } else {
+        notice('已抓到行情，但找不到原本的時段，請結束本回合後重抽。', true);
+      }
+    } else {
+      notice(listedStock(a.symbol) || manifest[a.symbol]
+        ? '行情讀取失敗，可再按「重新抓取行情」，或結束本回合（會先保存已有交易）。'
+        : '暫時抓不到，可再按「重新抓取行情」，或結束本回合（會先保存已有交易）。', true);
     }
     syncToolbar();
     renderPractice();
@@ -1883,13 +1962,17 @@
     active().pending = null;
   }
 
+  function valuationRow(a = active()) {
+    return a?.lastBar || latest() || null;
+  }
+
   function abandonActive() {
     const a = active();
     if (!a || a.ended) return;
     // 行情抓不到而結束前，先把持倉／對照情境寫入帳本，避免交易消失。
     if (a.position) {
       if (isNew(a.position)) {
-        const row = latest();
+        const row = valuationRow(a);
         if (row) {
           for (const leg of a.position.legs) {
             if (!leg.exit) leg.pendingExit ??= 'manual';
@@ -1897,7 +1980,7 @@
           for (const leg of a.position.alternate?.legs || []) {
             if (!leg.exit) leg.pendingExit ??= 'manual';
           }
-          Execution.markLocked(a.position, row, sessionTradeLimits());
+          Execution.markLocked(a.position, row, sessionTradeLimits() || a.lastLimits || null);
         }
       }
       writeTrade(a.position);
@@ -1912,6 +1995,13 @@
       current.ended = true;
       current.early = true;
       current.revision = (current.revision || 0) + 1;
+      if (!current.day && a.lastDay) current.day = a.lastDay;
+    }
+    for (const record of state.records) {
+      if (record.run === a.id && !record.day && a.lastDay) {
+        record.day = a.lastDay;
+        record.revision = (record.revision || 0) + 1;
+      }
     }
     clearPracticeSession(a.symbol);
     state.active = null;
@@ -1924,9 +2014,12 @@
   function finishRound() {
     if (readOnly) return;
     if (active() && !active().ended && !session()) {
+      const runId = active().id;
       abandonActive();
       persistenceIssue = '';
-      notice('已結束本回合。這檔目前沒有可用行情。');
+      const valued = state.records.some(r => r.run === runId && (r.mark || r.complete));
+      notice('已結束本回合。這檔目前沒有可用行情。' +
+        (valued ? ' 未平倉已按最後可得價估值並記入績效。' : ''));
       return;
     }
     if (!running()) return;
@@ -1948,6 +2041,9 @@
     a.index++;
     const row = latest();
     a.cursor = row[0];
+    a.lastBar = row.slice();
+    a.lastDay = current.day;
+    a.lastLimits = sessionTradeLimits(current);
     const item = round();
     if (item) { item.played++; item.marketTo = row[0]; item.marketFrom ??= lastMinute; item.revision++; }
     const ticks = E.tickPath(current, a.index);
@@ -2002,7 +2098,11 @@
       if (id === 'periodA') chartOffsets.A = 0;
       if (id === 'periodB') chartOffsets.B = 0;
     } else if (id === 'symbol' || id === 'market') {
-      if (running()) return;
+      if (hasUnfinishedActive()) {
+        notice('請先結束目前回合，再改選商品。', true);
+        syncToolbar();
+        return;
+      }
       const pool = value === 'stock' ? Object.keys(stockCatalog)
         : Object.keys(E.products).filter(code => E.marketOf(code) === value);
       const symbol = id === 'symbol' ? value :
@@ -2346,7 +2446,9 @@
   function performanceReport() {
     return Performance.build(state.records, settings().capital, {
       symbol: $('performanceSymbol').value, method: $('performanceMethod').value,
-      currency: $('performanceCurrency').value, market: $('performanceMarket').value, version: performanceVersions,
+      currency: $('performanceCurrency').value, market: $('performanceMarket').value,
+      limitsEstimated: $('performanceLimits')?.value || '',
+      version: performanceVersions,
     });
   }
 
@@ -2478,7 +2580,10 @@
     if (product.selectedOptions[0]?.disabled) product.value = '';
 
     const report = performanceReport();
-    $('performanceVersionLabel').textContent = '各帳戶的期望值按所選規則版本計算，權益依該帳戶的正式入帳紀錄。';
+    const estimatedTrades = report.rows.filter(row => row.record.limitsEstimated === true).length;
+    const officialTrades = report.rows.filter(row => row.record.limitsEstimated === false).length;
+    $('performanceVersionLabel').textContent =
+      `各帳戶的期望值按所選規則版本計算，權益依該帳戶的正式入帳紀錄。目前篩選：漲跌停估算 ${estimatedTrades} 筆／非估算 ${officialTrades} 筆。`;
     const accounts = report.groups.filter(group => group.kind === 'currency')
       .map(group => accountCard(group, report.accounts[group.accountKey]));
     $('performanceAccounts').replaceChildren(...accounts.map(item => item.card));
@@ -2613,8 +2718,8 @@
     const file = event.target.files[0];
     event.target.value = '';
     if (!file || readOnly) return;
-    if (running()) {
-      notice('請先結束目前回合再匯入。', true);
+    if (hasUnfinishedActive()) {
+      notice('請先結束目前回合再匯入。進行中的持倉不會無聲消失。', true);
       return;
     }
     const target = $('csvSymbol').value;
@@ -2623,7 +2728,7 @@
       if (file.size > 15 * 1024 * 1024) throw new Error('檔案超過 15 MB，請按日期分批匯入。');
       const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
       if (readOnly) return;
-      if (running()) throw new Error('請先結束目前回合再匯入。');
+      if (hasUnfinishedActive()) throw new Error('請先結束目前回合再匯入。');
       if (type === 'market') {
         const sessions = E.candlesFromCSV(text, target);
         const merged = new Map((custom[target] || []).map(s => [s.id, s]));
@@ -2724,7 +2829,7 @@
     legForm([...legs, { ...legs.at(-1) }]);
   });
   $('reviewSymbol').addEventListener('change', renderReview);
-  for (const id of ['performanceMarket', 'performanceCurrency', 'performanceSymbol', 'performanceMethod']) {
+  for (const id of ['performanceMarket', 'performanceCurrency', 'performanceSymbol', 'performanceMethod', 'performanceLimits']) {
     $(id).addEventListener('change', renderPerformance);
   }
   $('performanceExport').addEventListener('click', () =>
@@ -2828,7 +2933,7 @@
     const settingLoad = await restoreMarket(settings().symbol);
     const activeLoad = active() ? await restoreMarket(active().symbol) : { status: 'ok', sessions: [] };
     if (settingLoad.status === 'error' || activeLoad.status === 'error') {
-      persistenceIssue = '行情暫時讀不到，請稍後再試。可重新整理頁面再試。';
+      persistenceIssue = '行情暫時讀不到。可按「重新抓取行情」，或結束本回合（會先保存已有交易）。';
       updateCoverage();
       syncToolbar();
       methods();
@@ -2840,16 +2945,30 @@
     let invalidActive = false;
     if (active()) {
       const a = active();
-      const current = Object.hasOwn(E.products, a.symbol) ? session() : null;
-      if (current && a.cursor != null) a.index = current.rows.findIndex(row => row[0] === a.cursor);
-      const contractChanged = a.contract != null && a.contract !== current?.contract;
       a.shadows ||= [];
+      const rebound = reconcileActiveSession();
+      const current = Object.hasOwn(E.products, a.symbol) ? session() : null;
+      const contractChanged = a.contract != null && a.contract !== current?.contract;
       if (retiredStock(a.symbol) && (!current || !latest() || a.symbol !== settings().symbol)) {
         persistenceIssue = `${a.symbol} 這檔已不在清單。請自行按「結束本回合」結束進行中的練習。`;
-      } else if (E.isStock(a.symbol) && !listedStock(a.symbol) && (!current || !latest())) {
-        persistenceIssue = `${a.symbol} 目前沒有可用行情。請自行按「結束本回合」結束進行中的練習。`;
-      } else if (!current || !latest() || contractChanged || a.symbol !== settings().symbol) {
-        if (a.position && isNew(a.position)) writeTrade(a.position);
+      } else if (E.isStock(a.symbol) && !listedStock(a.symbol) && (!rebound.ok || !latest())) {
+        persistenceIssue = `${a.symbol} 目前沒有可用行情。可按「重新抓取行情」，或結束本回合（會先保存已有交易）。`;
+      } else if (!rebound.ok || contractChanged || a.symbol !== settings().symbol) {
+        if (a.position) {
+          if (isNew(a.position)) {
+            const row = valuationRow(a);
+            if (row) {
+              for (const leg of a.position.legs) {
+                if (!leg.exit) leg.pendingExit ??= 'manual';
+              }
+              for (const leg of a.position.alternate?.legs || []) {
+                if (!leg.exit) leg.pendingExit ??= 'manual';
+              }
+              Execution.markLocked(a.position, row, a.lastLimits || null);
+            }
+          }
+          writeTrade(a.position);
+        }
         for (const position of a.shadows) writeTrade(position);
         state.active = null;
         invalidActive = true;

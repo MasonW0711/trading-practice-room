@@ -219,7 +219,8 @@ const Performance = (() => {
     return balance;
   }
 
-  function build(records, capital = {}, { symbol = '', method = '', currency = '', market = '', version = '' } = {}) {
+  function build(records, capital = {}, { symbol = '', method = '', currency = '', market = '', version = '',
+    limitsEstimated = '' } = {}) {
     const rows = [];
     for (const record of records) {
       const product = Object.hasOwn(products, record.symbol) ? products[record.symbol] : null;
@@ -253,7 +254,10 @@ const Performance = (() => {
 
     const visible = rows.filter(row => (!symbol || row.symbol === symbol) &&
       (!currency || row.currency === currency) && (!market || row.market === market) &&
-      (!method || row.record.method === method));
+      (!method || row.record.method === method) &&
+      (limitsEstimated === '' ||
+        (limitsEstimated === 'yes' && row.record.limitsEstimated === true) ||
+        (limitsEstimated === 'no' && row.record.limitsEstimated === false)));
     const visibleFormal = visible.filter(row => row.formal);
     const riskVersionsByAccount = {};
     const groups = [];

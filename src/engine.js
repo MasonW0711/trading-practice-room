@@ -445,8 +445,8 @@ const Engine = (() => {
 
   function flatten(position, bar, reason, quantity = null) {
     const open = position.legs.map((leg, index) => ({ leg, index })).filter(item => !item.leg.exit);
-    // 舊版部位手動／收盤平倉用下一根開盤價。
-    const fillPrice = bar[1];
+    // 舊版：手動平倉用下一根開盤價；收盤平倉用該根收盤價。
+    const fillPrice = reason === 'close' ? bar[4] : bar[1];
     const selected = quantity == null || quantity >= open.length ? open : open.slice()
       .sort((a, b) => Math.abs(a.leg.target - fillPrice) - Math.abs(b.leg.target - fillPrice) || a.index - b.index)
       .slice(0, Math.max(0, quantity));

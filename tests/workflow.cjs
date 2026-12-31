@@ -4,6 +4,7 @@ const path = require('node:path');
 const { pathToFileURL, fileURLToPath } = require('node:url');
 const zlib = require('node:zlib');
 const E = require('../src/engine.js');
+const X = require('../src/execution.js');
 const { build } = require('../src/performance.js');
 
 const root = path.resolve(__dirname, '..');
@@ -1170,23 +1171,35 @@ async function liveWorkerReplayOnlyWorkflow() {
 async function incompleteTodayExcludedWorkflow() {
   const base = marketData['2330'][0];
   const settlement = Number(base.rows[0][1]);
-  // 固定台北 2099-06-15 09:00（收盤前），唯一行情日同為當日 → 應被排除。
+  // 截斷到 11:00 的不完整日 → 不應被抽到；完整日可抽。
+  const cut = base.rows.filter(row => E.clock(row[0]) < '11:00');
+  assert.ok(cut.length > 10);
+  const incomplete = {
+    ...base,
+    id: '1785-incomplete',
+    day: '2099-06-15',
+    source: 'Yahoo Finance 1785.TW',
+    dayTrade: null,
+    shortAllowed: null,
+    limits: { up: settlement * 1.1, down: settlement * 0.9, settlement, source: 'Yahoo 日線估算' },
+    estimated: ['limits', 'dayTrade', 'shortAllowed'],
+    rows: cut,
+    closeAuction: { available: false },
+    end: cut.at(-1)[0],
+  };
+  const complete = {
+    ...base,
+    id: '1785-complete',
+    day: '2099-06-14',
+    source: 'Yahoo Finance 1785.TW',
+    dayTrade: null,
+    shortAllowed: null,
+    limits: { up: settlement * 1.1, down: settlement * 0.9, settlement, source: 'Yahoo 日線估算' },
+    estimated: ['limits', 'dayTrade', 'shortAllowed'],
+  };
   const d = await domDriver(.999, htmlSource, {
-    fixedNow: '2099-06-15T01:00:00.000Z',
     workerQuotes: {
-      1785: mockLiveQuote('1785', {
-        label: '魚躍',
-        sessions: [{
-          ...base,
-          id: '1785-today',
-          day: '2099-06-15',
-          source: 'Yahoo Finance 1785.TW',
-          dayTrade: null,
-          shortAllowed: null,
-          limits: { up: settlement * 1.1, down: settlement * 0.9, settlement, source: 'Yahoo 日線估算' },
-          estimated: ['limits', 'dayTrade', 'shortAllowed'],
-        }],
-      }),
+      1785: mockLiveQuote('1785', { label: '魚躍', sessions: [incomplete, complete] }),
     },
   });
   try {
@@ -1195,17 +1208,34 @@ async function incompleteTodayExcludedWorkflow() {
     await d.set('#stockSearch', '1785');
     await d.click('#stockMatches button');
     await d.click('#draw');
-    assert.match(await d.text('#notice'), /沒有可用行情/);
-    assert.match(await d.text('#runStatus'), /尚未開始/);
+    assert.match(await d.text('#runStatus'), /已暫停|播放中|最後一根/);
+    const saved = JSON.parse(d.storage.get(E.storageKey));
+    assert.equal(saved.rounds.at(-1).day, '2099-06-14');
     assert.deepEqual(d.errors, []);
-    console.log('抽取：台北 13:30 前排除當日未收盤時段。');
+    console.log('早上載入／午後抽取：不完整日（未近 13:24）略過，改抽完整日。');
   } finally {
     await d.close();
   }
 }
 
 async function liveWorkerPersistRetryWorkflow() {
-  const quote = mockLiveQuote('1101', { label: '台泥' });
+  const base = marketData['2330'];
+  assert.ok(base.length >= 3);
+  const sessions = base.slice(0, 3).map((item, index) => ({
+    ...item,
+    id: `1101-hist-${index}`,
+    source: `Yahoo Finance 1101.TW`,
+    dayTrade: null,
+    shortAllowed: null,
+    limits: {
+      up: Number(item.rows[0][1]) * 1.1,
+      down: Number(item.rows[0][1]) * 0.9,
+      settlement: Number(item.rows[0][1]),
+      source: 'Yahoo 日線估算',
+    },
+    estimated: ['limits', 'dayTrade', 'shortAllowed'],
+  }));
+  const quote = mockLiveQuote('1101', { label: '台泥', sessions });
   const d = await domDriver(.999, htmlSource, { workerQuotes: { 1101: quote } });
   try {
     await d.click('[data-page="practice"]');
@@ -1219,6 +1249,9 @@ async function liveWorkerPersistRetryWorkflow() {
     await d.click('#atmForm button[type="submit"]');
     await d.click('[data-page="practice"]');
     await d.click('#draw');
+    const beforeHint = await d.text('#planHint');
+    assert.match(beforeHint, /歷史 \d+ 日|樣本/);
+    assert.doesNotMatch(beforeHint, /同時刻歷史樣本不足|列入試用/);
     await d.click('#long');
     assert.match(await d.text('#orderState'), /進場待成交/);
     await d.click('#orderNext');
@@ -1230,11 +1263,148 @@ async function liveWorkerPersistRetryWorkflow() {
     assert.match(await d.text('#orderState'), /持多單/);
     assert.equal(await d.hidden('#retryQuote'), true);
     assert.ok(d.storage.get(key));
+    // 結束後再抽一天：若重整只剩本機一天，歷史樣本會變 0 並標試用。
+    await d.click('#finish');
+    if (/平倉待成交/.test(await d.text('#orderState'))) await d.click('#orderNext');
+    await d.click('#draw');
+    const afterHint = await d.text('#planHint');
+    assert.match(afterHint, /歷史 \d+ 日|樣本/);
+    assert.doesNotMatch(afterHint, /同時刻歷史樣本不足|列入試用/);
+    const saved = JSON.parse(d.storage.get(E.storageKey));
+    const last = saved.records.filter(item => item.type === 'trade' && item.symbol === '1101').at(-1);
+    assert.ok(last?.riskBasis?.sampleDays >= 1);
     assert.deepEqual(d.errors, []);
-    console.log('Worker：進場後本機保存當日行情，重整後可續練。');
+    console.log('Worker：重整後歷史樣本仍在，本機當日只覆蓋同 id。');
   } finally {
     await d.close();
   }
+}
+
+async function loadFailSwitchKeepsRecordWorkflow() {
+  const session = marketData['2330'][0];
+  const entryBar = session.rows[0];
+  const lastBar = session.rows[Math.min(30, session.rows.length - 1)];
+  const product = E.productFor('2330', session.day);
+  const position = X.enter('2330', product, 1, entryBar,
+    { unit: 'points', be: false, legs: [{ stop: 5, target: 10 }] },
+    { slippage: 0, feeDiscount: 0.6, minimumFee: 0 },
+    session.limits);
+  assert.ok(position);
+  position.record = {
+    id: 'seed-trade-fail', run: 'seed-active', symbol: '2330', type: 'trade', method: '未填', reason: '未填',
+    riskBasis: { version: E.stockRiskVersion, sampleDays: 3, median: 1, mode: 'manual', costFloor: 0 },
+    limitsEstimated: false,
+  };
+  const state = seedActiveState('2330', session, {
+    settings: { capital: { TWD: 0, USD: 0, STOCK: 3000000 } },
+  });
+  state.active.index = session.rows.indexOf(lastBar);
+  state.active.cursor = lastBar[0];
+  state.active.lastBar = lastBar.slice();
+  state.active.lastDay = session.day;
+  state.active.lastLimits = session.limits;
+  state.active.position = position;
+  state.rounds[0].trades = 1;
+  const d = await domDriver(.999, htmlSource, {
+    storage: { [E.storageKey]: JSON.stringify(state) },
+    failFiles: ['2330.json.gz'],
+  });
+  try {
+    assert.match(await d.text('#runStatus'), /讀取失敗/);
+    assert.match(await d.text('#notice'), /行情暫時讀不到|重新抓取/);
+    assert.equal(await d.hidden('#retryQuote'), false);
+    // 讀取失敗時改選商品應被鎖住，不可無聲清掉持倉。
+    assert.equal(await d.disabled('#market'), true);
+    assert.equal(await d.disabled('#symbol'), true);
+    const before = JSON.parse(d.storage.get(E.storageKey));
+    assert.equal(before.active?.position?.record?.id, 'seed-trade-fail');
+    await d.click('#finish');
+    const saved = JSON.parse(d.storage.get(E.storageKey));
+    assert.equal(saved.active, null);
+    const trades = saved.records.filter(item => item.type === 'trade' && item.symbol === '2330');
+    assert.equal(trades.length, 1);
+    assert.equal(trades[0].id, 'seed-trade-fail');
+    assert.ok(trades[0].mark || trades[0].complete, '結束後持倉應留在紀錄');
+    assert.deepEqual(d.errors, []);
+    console.log('讀取失敗／改選：未結束回合先鎖住，結束後持倉仍在紀錄。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function abandonValuesLossWorkflow() {
+  const product = { kind: 'stock', etf: false, tick: 0.01, decimals: 2, point: 1000, currency: 'TWD' };
+  const entry = 100;
+  const lastBar = [30_000_010, 96, 97, 95, 96, 1000];
+  const position = X.enter('1785', product, 1, [30_000_000, entry, entry, entry, entry, 1000],
+    { unit: 'points', be: false, legs: [{ stop: 5, target: 10 }] },
+    { slippage: 0, feeDiscount: 0.6, minimumFee: 0 },
+    { down: 90, up: 110 });
+  assert.ok(position);
+  position.record = {
+    id: 'seed-trade', run: 'seed-active', symbol: '1785', type: 'trade', method: '未填', reason: '未填',
+    riskBasis: { version: E.stockRiskVersion, sampleDays: 3, median: 1, mode: 'manual', costFloor: 0 },
+    limitsEstimated: true,
+  };
+  const session = {
+    id: '1785-abandon', day: '2026-12-02', section: '台股日盤', start: 30_000_000, end: 30_000_010,
+    contract: '', source: 'Yahoo Finance 1785.TW',
+    rows: [[30_000_000, entry, entry, entry, entry, 1000], lastBar],
+    limits: { down: 90, up: 110, settlement: 100, source: 'Yahoo 日線估算' },
+    estimated: ['limits', 'dayTrade', 'shortAllowed'],
+  };
+  const state = seedActiveState('1785', session, {
+    settings: {
+      atm: E.defaultATM('2330'), atmBook: { 1785: E.defaultATM('2330') },
+      capital: { TWD: 0, USD: 0, STOCK: 3000000 },
+    },
+  });
+  state.active.index = 1;
+  state.active.cursor = lastBar[0];
+  state.active.lastBar = lastBar;
+  state.active.lastDay = session.day;
+  state.active.lastLimits = { down: 90, up: 110 };
+  state.active.position = position;
+  state.rounds[0].trades = 1;
+  // Worker 回錯誤 → 無行情，但 lastBar 仍可估值。
+  const d = await domDriver(.999, htmlSource, {
+    storage: {
+      [E.storageKey]: JSON.stringify(state),
+      'manual-futures-practice.live-catalog.v1': JSON.stringify({
+        1785: { label: '魚躍', etf: false, exchange: 'TWSE', yahoo: '1785.TW' },
+      }),
+    },
+    workerQuotes: { 1785: 'error' },
+  });
+  try {
+    assert.match(await d.text('#runStatus'), /待結束|讀取失敗/);
+    assert.equal(await d.hidden('#retryQuote'), false);
+    assert.equal(await d.disabled('#finish'), false);
+    await d.click('#finish');
+    const saved = JSON.parse(d.storage.get(E.storageKey));
+    const trades = saved.records.filter(item => item.type === 'trade' && item.symbol === '1785');
+    assert.equal(trades.length, 1);
+    assert.ok(trades[0].mark, '應有鎖死／結束估值');
+    assert.ok(trades[0].mark.net < 0);
+    assert.equal(trades[0].complete, false);
+    E.registerStocks({ 1785: { label: '魚躍', etf: false } });
+    const report = build(saved.records, saved.settings.capital);
+    const stock = report.accounts.STOCK;
+    assert.ok(stock.balance < stock.capital, '虧損估值應計入餘額');
+    await d.click('[data-page="performance"]');
+    assert.match(await d.text('#performanceAccounts'), /餘額|期初|台股/);
+    assert.match(await d.text('#performanceTrades') + await d.text('#performanceAccounts'),
+      /鎖死|估值|1785/);
+    assert.deepEqual(d.errors, []);
+    console.log('抓不到行情結束：虧損估值仍記入紀錄／餘額。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function morningLoadAfternoonDrawWorkflow() {
+  // 早上載入只到 11:00 的不完整日；午後抽取應略過它，改抽已完整的歷史日。
+  await incompleteTodayExcludedWorkflow();
 }
 
 async function liveWorkerDrawRaceWorkflow() {
@@ -1473,6 +1643,9 @@ async function browserDriver() {
       workerReplay: liveWorkerReplayOnlyWorkflow,
       workerPersist: liveWorkerPersistRetryWorkflow,
       incompleteToday: incompleteTodayExcludedWorkflow,
+      morningAfternoon: morningLoadAfternoonDrawWorkflow,
+      loadFailSwitch: loadFailSwitchKeepsRecordWorkflow,
+      abandonValue: abandonValuesLossWorkflow,
       order: freshOrderFeedbackWorkflow,
     }[only];
     if (!selected) throw new Error('未知 WORKFLOW_ONLY=' + only);
@@ -1493,7 +1666,9 @@ async function browserDriver() {
     await liveWorkerOrder1101Workflow();
     await liveWorkerReplayOnlyWorkflow();
     await liveWorkerPersistRetryWorkflow();
-    await incompleteTodayExcludedWorkflow();
+    await morningLoadAfternoonDrawWorkflow();
+    await loadFailSwitchKeepsRecordWorkflow();
+    await abandonValuesLossWorkflow();
     await liveWorkerDrawRaceWorkflow();
 
     await loadFailureKeepsActiveWorkflow();
