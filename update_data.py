@@ -778,6 +778,17 @@ def severe_fetch_failure(failed, yahoo_download, stock_download, warnings):
         latest = max(daily_ok)
         if any(day == latest for _source, day in daily_timeout):
             return True
+        # 櫃買最新日的漲跌停來自前一交易日日行情；那天抓失敗就不能當成已核對。
+        tpex_ok = set()
+        for item in official.get("tpex") or []:
+            name = str(item.get("file") or "")
+            if item.get("status") == "ok" and name.startswith("tpex_daily_"):
+                tpex_ok.add(name.removeprefix("tpex_daily_").removesuffix(".json"))
+        if tpex_ok:
+            latest_tpex = max(tpex_ok)
+            previous = max((day for day in daily_ok if day < latest_tpex), default=None)
+            if previous and ("tpex", previous) in daily_timeout:
+                return True
     return not download_ok(yahoo_download, stock_download, warnings)
 
 

@@ -286,9 +286,10 @@ def download(raw_dir, db, now, atomic):
                 usable = False
                 detail = "官方回應無符合該查詢日的資料或欄位"
                 raw = b""
-                # 櫃買日行情約 2MB，12 秒容易截斷；重試且不要把壞檔寫成快取。
+                # 櫃買日行情約 2MB，尖峰時 45 秒仍會截斷；拉長逾時並重試，壞檔不寫成快取。
+                timeout = 180 if (source, feed) == ("tpex", "daily") else 45
                 for attempt in range(4):
-                    response = fetch(url, timeout=45, retries=2)
+                    response = fetch(url, timeout=timeout, retries=2)
                     raw = response.stdout
                     try:
                         usable = (not response.returncode
@@ -347,7 +348,7 @@ def metadata(code, suffix, day, official, has_auction):
     if source == "twse":
         bounds = official.get((source, "limits"), {}).get(day, {}).get(code, {})
         bound_source = SOURCES[source]["limits"]
-    elif day in daily:
+    elif source == "tpex":
         twse_days = official.get(("twse", "daily"), {})
         previous_days = [known for known in daily.keys() | twse_days.keys() if known < day]
         reference_day = max(previous_days, default=None)

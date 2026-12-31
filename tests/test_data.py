@@ -123,6 +123,21 @@ class DataTests(unittest.TestCase):
         self.assertFalse(app.severe_fetch_failure(older_failed, {"symbols": {
             symbol: {"fallback": {"status": "ok"}} for symbol in app.YAHOO_SYMBOLS
         }}, older, []))
+        previous_tpex = {
+            "yahoo": {"6488": [[{"status": "ok"}]], "2330": [[{"status": "ok"}]]},
+            "official": {
+                "twse": [{"file": "twse_daily_2026-12-30.json", "status": "ok", "detail": None},
+                         {"file": "twse_daily_2026-12-31.json", "status": "ok", "detail": None}],
+                "tpex": [{"file": "tpex_daily_2026-12-30.json", "status": "unavailable",
+                          "detail": "curl: (22) The requested URL returned error: 525", "bytes": 0},
+                         {"file": "tpex_daily_2026-12-31.json", "status": "ok", "detail": None}],
+            },
+        }
+        previous_failed = app.failed_sources({}, previous_tpex, [])
+        self.assertIn("6488", previous_failed)
+        self.assertTrue(app.severe_fetch_failure(previous_failed, {"symbols": {
+            symbol: {"fallback": {"status": "ok"}} for symbol in app.YAHOO_SYMBOLS
+        }}, previous_tpex, []))
 
     def test_build_only_does_not_change_database(self):
         db_path = app.DATA / "market.sqlite3"
