@@ -255,12 +255,11 @@ canvas { width: 100%; height: clamp(260px, 42vh, 480px); display: block; backgro
 .buy:hover:not(:disabled) { color: #fff; background: #059669; border-color: #059669; }
 .sell { color: #fff; background: var(--down); border-color: var(--down); }
 .sell:hover:not(:disabled) { color: #fff; background: #dc2626; border-color: #dc2626; }
-#observe, #flatten, #flattenOne, #moveBreakeven { grid-column: 1 / -1; min-height: 52px; }
+#observe, #flatten, #moveBreakeven { grid-column: 1 / -1; min-height: 52px; }
 #flatten.flatten-all {
   color: #fff; background: #0f172a; border-color: #0f172a; font-size: 1.08rem;
 }
 #flatten.flatten-all:hover:not(:disabled) { color: #fff; background: #1e293b; border-color: #1e293b; }
-#flattenOne { font-size: 1.02rem; }
 .level-adjust {
   grid-column: 1 / -1; display: grid; gap: 8px; padding: 10px;
   border: 1px solid var(--border); border-radius: 12px; background: #fff;
@@ -551,7 +550,6 @@ code { font-family: var(--mono); overflow-wrap: anywhere; }
         </div>
         <div class="position-actions" id="positionActions" hidden>
           <button type="button" id="flatten" class="flatten-all">全部平倉</button>
-          <button type="button" id="flattenOne" class="flatten-one">平掉一口</button>
           <button type="button" id="moveBreakeven">移動停損到保本</button>
           <div class="level-adjust" id="levelAdjust">
             <div class="level-row">
@@ -3451,13 +3449,7 @@ if (typeof module !== 'undefined') module.exports = Performance;
     $('entryActions').hidden = Boolean(position);
     $('positionActions').hidden = !position;
     const openLegs = position?.legs.filter(leg => !leg.exit) || [];
-    const unitLabel = unit;
     $('flatten').disabled = readOnly || !position || Boolean(pending);
-    $('flattenOne').disabled = readOnly || !position || Boolean(pending) || openLegs.length === 0;
-    $('flattenOne').textContent = `平掉一${unitLabel}`;
-    $('flattenOne').title = openLegs.length > 1
-      ? `多${unitLabel}持倉目前僅支援全部平倉`
-      : `平掉目前這一${unitLabel}（與全部平倉相同）`;
     $('moveBreakeven').disabled = readOnly || !position || Boolean(pending) ||
       openLegs.every(leg => leg.stop === position.entry);
     if (position && current && isNew(position)) {
@@ -4106,16 +4098,10 @@ if (typeof module !== 'undefined') module.exports = Performance;
     if (direction) $('pendingNext').scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
   }
 
-  function queueFlatten(one = false) {
+  function queueFlatten() {
     if (readOnly || !running() || atFinalBar() || !active().position || active().pending) return;
     const open = active().position.legs.filter(leg => !leg.exit);
     if (!open.length) return;
-    if (one && open.length > 1) {
-      // 多口分批平倉需要成交模組支援單口 settle；目前先提示並改走全部平倉語意避免錯帳。
-      showOrderFeedback(`目前多${E.unitOf(active().symbol)}持倉只能一次全部平倉。若只要平一${E.unitOf(active().symbol)}，需擴充成交模組。`, true);
-      notice(`多${E.unitOf(active().symbol)}部位目前僅支援全部平倉。`, true);
-      return;
-    }
     active().pending = { end: false };
     const message = '平倉單已送出，下一根 K 棒開盤成交（含滑價）。';
     notice(message);
@@ -5153,8 +5139,7 @@ if (typeof module !== 'undefined') module.exports = Performance;
   $('long').addEventListener('click', () => decision(1));
   $('short').addEventListener('click', () => decision(-1));
   $('observe').addEventListener('click', () => decision(0));
-  $('flatten').addEventListener('click', () => queueFlatten(false));
-  $('flattenOne').addEventListener('click', () => queueFlatten(true));
+  $('flatten').addEventListener('click', () => queueFlatten());
   $('moveBreakeven').addEventListener('click', moveStopsToBreakeven);
   $('stopMinus').addEventListener('click', () => nudgeOpenLevel('stop', -1));
   $('stopPlus').addEventListener('click', () => nudgeOpenLevel('stop', 1));

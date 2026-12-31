@@ -137,6 +137,10 @@ async function workflow(d) {
   await click('#next');
   assert.match(await text('#orderState'), /持多單/);
   assert.equal((await text('#position')).includes('持有'), true);
+  assert.match(await text('#atmShort'), /2 口/);
+  assert.equal(await d.exists('#flattenOne'), false);
+  assert.match(await text('#flatten'), /全部平倉/);
+  assert.equal(await d.disabled('#flatten'), false);
   await d.reload();
   assert.match(await text('#orderState'), /持多單/);
   assert.match(await text('#runStatus'), /已暫停/);
@@ -733,6 +737,7 @@ async function domDriver(random = .999, source = htmlSource, options = {}) {
   return {
     errors, click: async s => { q(s).click(); await settled(); },
     clickNow: s => q(s).click(),
+    exists: async s => Boolean(dom.window.document.querySelector(s)),
     busy: () => dom.window.document.body.dataset.busy,
     text: s => q(s).textContent, hidden: s => q(s).hidden,
     coverageMismatch: symbol => {
@@ -972,6 +977,7 @@ async function freshOrderFeedbackWorkflow() {
     await d.click('#orderNext');
     assert.match(await d.text('#orderState'), /持多單/);
     assert.equal(await d.hidden('#positionActions'), false);
+    assert.equal(await d.exists('#flattenOne'), false);
     assert.equal(await d.hidden('#reasonEditor'), false);
     assert.match(await d.text('#position'), /目前理由：未填/);
     await d.click('#reasonChips button');
@@ -1210,6 +1216,7 @@ async function browserDriver() {
   return {
     errors, click: s => q(s).click({ timeout: 3000 }), text: s => q(s).textContent(),
     key: (s, key) => q(s).press(key),
+    exists: s => page.locator(s).count().then(n => n > 0),
     attribute: (s, name) => q(s).getAttribute(name), hidden: s => q(s).isHidden(), disabled: s => q(s).isDisabled(),
     set: async (s, value) => {
       const locator = q(s);

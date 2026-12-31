@@ -753,13 +753,7 @@
     $('entryActions').hidden = Boolean(position);
     $('positionActions').hidden = !position;
     const openLegs = position?.legs.filter(leg => !leg.exit) || [];
-    const unitLabel = unit;
     $('flatten').disabled = readOnly || !position || Boolean(pending);
-    $('flattenOne').disabled = readOnly || !position || Boolean(pending) || openLegs.length === 0;
-    $('flattenOne').textContent = `平掉一${unitLabel}`;
-    $('flattenOne').title = openLegs.length > 1
-      ? `多${unitLabel}持倉目前僅支援全部平倉`
-      : `平掉目前這一${unitLabel}（與全部平倉相同）`;
     $('moveBreakeven').disabled = readOnly || !position || Boolean(pending) ||
       openLegs.every(leg => leg.stop === position.entry);
     if (position && current && isNew(position)) {
@@ -1408,16 +1402,10 @@
     if (direction) $('pendingNext').scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
   }
 
-  function queueFlatten(one = false) {
+  function queueFlatten() {
     if (readOnly || !running() || atFinalBar() || !active().position || active().pending) return;
     const open = active().position.legs.filter(leg => !leg.exit);
     if (!open.length) return;
-    if (one && open.length > 1) {
-      // 多口分批平倉需要成交模組支援單口 settle；目前先提示並改走全部平倉語意避免錯帳。
-      showOrderFeedback(`目前多${E.unitOf(active().symbol)}持倉只能一次全部平倉。若只要平一${E.unitOf(active().symbol)}，需擴充成交模組。`, true);
-      notice(`多${E.unitOf(active().symbol)}部位目前僅支援全部平倉。`, true);
-      return;
-    }
     active().pending = { end: false };
     const message = '平倉單已送出，下一根 K 棒開盤成交（含滑價）。';
     notice(message);
@@ -2455,8 +2443,7 @@
   $('long').addEventListener('click', () => decision(1));
   $('short').addEventListener('click', () => decision(-1));
   $('observe').addEventListener('click', () => decision(0));
-  $('flatten').addEventListener('click', () => queueFlatten(false));
-  $('flattenOne').addEventListener('click', () => queueFlatten(true));
+  $('flatten').addEventListener('click', () => queueFlatten());
   $('moveBreakeven').addEventListener('click', moveStopsToBreakeven);
   $('stopMinus').addEventListener('click', () => nudgeOpenLevel('stop', -1));
   $('stopPlus').addEventListener('click', () => nudgeOpenLevel('stop', 1));
