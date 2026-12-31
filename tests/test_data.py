@@ -90,6 +90,23 @@ class DataTests(unittest.TestCase):
                 ).fetchone()
                 self.assertEqual(added, (3, 3))
 
+    def test_official_timeout_marks_affected_stocks_and_blocks_commit(self):
+        stock_download = {
+            "yahoo": {"6488": [[{"status": "ok"}]], "2330": [[{"status": "ok"}]]},
+            "official": {
+                "twse": [{"file": "twse_daily_2026-12-30.json", "status": "ok", "detail": None}],
+                "tpex": [{"file": "tpex_daily_2026-12-30.json", "status": "unavailable",
+                          "detail": "curl: (28) Operation timed out", "bytes": 48192}],
+            },
+        }
+        failed = app.failed_sources({}, stock_download, [])
+        self.assertIn("6488", failed)
+        self.assertIn("8299", failed)
+        self.assertNotIn("2330", failed)
+        self.assertTrue(app.severe_fetch_failure(failed, {"symbols": {
+            symbol: {"fallback": {"status": "ok"}} for symbol in app.YAHOO_SYMBOLS
+        }}, stock_download, []))
+
     def test_build_only_does_not_change_database(self):
         db_path = app.DATA / "market.sqlite3"
         before = db_path.read_bytes()

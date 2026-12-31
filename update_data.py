@@ -713,7 +713,22 @@ def failed_sources(yahoo_download, stock_download, warnings):
         )
         if official and not official_ok:
             failed.append("STOCK_OFFICIAL")
+        # 休市日的空回應不算失敗；逾時或截斷要標出受影響的股票。
+        broken = set()
+        for source, rows in official.items():
+            for item in rows:
+                if official_transport_failed(item):
+                    broken.add(source)
+        for code, (_label, suffix) in stock_data.DEFAULTS.items():
+            source = "twse" if suffix == "TW" else "tpex"
+            if source in broken and code not in failed:
+                failed.append(code)
     return failed
+
+
+def official_transport_failed(item):
+    detail = str(item.get("detail") or "")
+    return item.get("status") != "ok" and (detail.startswith("curl:") or "timed out" in detail)
 
 
 def download_ok(yahoo_download, stock_download, warnings=None):
@@ -743,6 +758,22 @@ def severe_fetch_failure(failed, yahoo_download, stock_download, warnings):
     if futures_failed and tx_failed and (stocks_failed or not stocks):
         return True
     if tx_failed and futures_failed:
+        return True
+    official = (stock_download or {}).get("official") or {}
+    daily_ok = set()
+    daily_timeout = set()
+    for source, rows in official.items():
+        for item in rows:
+            name = str(item.get("file") or "")
+            if f"{source}_daily_" not in name:
+                continue
+            day = name.removeprefix(f"{source}_daily_").removesuffix(".json")
+            if item.get("status") == "ok":
+                daily_ok.add(day)
+            elif official_transport_failed(item):
+                daily_timeout.add((source, day))
+    # 另一市場已有當日日行情，卻抓不到這市場的日行情，就不提交半套官方資料。
+    if any(day in daily_ok for _source, day in daily_timeout):
         return True
     return not download_ok(yahoo_download, stock_download, warnings)
 

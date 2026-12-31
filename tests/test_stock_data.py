@@ -205,6 +205,38 @@ class StockDataTests(unittest.TestCase):
             self.assertNotIn("openCheck", data["2330"][0])
             self.assertEqual(app.quality(data["2330"], stock=True)["opening_mismatch_days"], 0)
 
+    def test_missing_official_daily_keeps_verified_limits(self):
+        raw = app.RAW / "stocks"
+        day = "2026-12-30"
+        self.require_stock_raw(f"twse_daily_{day}.json", f"twse_limits_{day}.json")
+        start = stocks.clock_minute(date.fromisoformat(day), time(9))
+        end = stocks.clock_minute(date.fromisoformat(day), time(13, 30))
+        quote = dict.fromkeys(("open", "high", "low", "close"), [2135, 2135]) | dict(volume=[1000, 1000])
+        result = dict(meta=dict(symbol="2330.TW", currency="TWD", dataGranularity="1m",
+                                exchangeTimezoneName="Asia/Taipei", instrumentType="EQUITY"),
+                      timestamp=[start * 60, (start + 1) * 60], indicators=dict(quote=[quote]))
+        with TemporaryDirectory(dir=app.TMP) as folder, closing(sqlite3.connect(":memory:")) as db:
+            directory = Path(folder)
+            for feed in ("daily", "limits"):
+                name = f"twse_{feed}_{day}.json"
+                (directory / name).write_bytes((raw / name).read_bytes())
+            path = directory / f"Yahoo_2330.TW_{start * 60}_{(end + 1) * 60}_query1_123.json"
+            path.write_text(json.dumps(dict(chart=dict(result=[result]))))
+            db.executescript(app.SCHEMA + stocks.SCHEMA)
+            stocks.register(db, [])
+            stocks.import_stocks(db, directory)
+            before = json.loads(db.execute(
+                "SELECT metadata FROM stock_meta WHERE symbol='2330'"
+            ).fetchone()[0])
+            self.assertIn("limits", before)
+            (directory / f"twse_daily_{day}.json").unlink()
+            stocks.import_stocks(db, directory)
+            after = json.loads(db.execute(
+                "SELECT metadata FROM stock_meta WHERE symbol='2330'"
+            ).fetchone()[0])
+            self.assertEqual(after["limits"], before["limits"])
+            self.assertEqual(after.get("officialDayVolume"), before.get("officialDayVolume"))
+
     def test_provider_errors_and_empty_result_are_distinct(self):
         raw = app.RAW / "stocks"
         rejected = next(raw.glob("Yahoo_2330.TW_1796054400_1796227200_query1_*.json"), None)

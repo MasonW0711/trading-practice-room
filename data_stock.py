@@ -91,8 +91,8 @@ def windows(now):
         end = start
 
 
-def fetch(url):
-    return subprocess.run(["curl", "-q", "-sSL", "--fail-with-body", "--max-time", "12",
+def fetch(url, timeout=12):
+    return subprocess.run(["curl", "-q", "-sSL", "--fail-with-body", "--max-time", str(timeout),
                            "-A", "Mozilla/5.0", url], capture_output=True)
 
 
@@ -283,9 +283,9 @@ def download(raw_dir, db, now, atomic):
                 usable = False
                 detail = "官方回應無符合該查詢日的資料或欄位"
                 raw = b""
-                # 櫃買／證交所偶發截斷或空回應；重試且不要用壞檔覆蓋既有可用快取。
-                for attempt in range(3):
-                    response = fetch(url)
+                # 櫃買日行情約 2MB，12 秒容易截斷；重試且不要把壞檔寫成快取。
+                for attempt in range(4):
+                    response = fetch(url, timeout=45)
                     raw = response.stdout
                     try:
                         usable = (not response.returncode
@@ -298,7 +298,7 @@ def download(raw_dir, db, now, atomic):
                     if usable:
                         break
                     pacing.sleep(3.1)
-                if usable or not path.exists():
+                if usable:
                     save_response(path, raw, atomic)
                 result.append(dict(url=url, file=path.name, status="ok" if usable else "unavailable",
                                    bytes=len(raw), detail=detail))
@@ -459,6 +459,20 @@ def import_stocks(db, raw_dir):
                                "WHERE symbol=? AND session=? AND minute=?",
                                (*values[1:], code, key, minute))
                     rewritten += 1
+            previous_meta = db.execute(
+                "SELECT metadata FROM stock_meta WHERE symbol=? AND session=?", (code, key)
+            ).fetchone()
+            # 當日官方日行情沒抓到時，保留已核對過的漲跌停與收盤資料。
+            if previous_meta and day not in daily:
+                old = json.loads(previous_meta[0])
+                for field in ("limits", "dayTrade", "dayTradeSource", "shortAllowed",
+                              "officialDayVolume", "closeAuction", "openCheck"):
+                    if field in old:
+                        details[field] = old[field]
+            elif previous_meta and "limits" not in details:
+                old = json.loads(previous_meta[0])
+                if "limits" in old and source == "tpex" and not any(known < day for known in daily):
+                    details["limits"] = old["limits"]
             db.execute("INSERT INTO stock_meta VALUES (?,?,?) ON CONFLICT(symbol,session) "
                        "DO UPDATE SET metadata=excluded.metadata",
                        (code, key, json.dumps(details, ensure_ascii=False)))
