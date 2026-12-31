@@ -388,3 +388,11 @@ test('CSV 含帳戶、勝敗平、逐筆及分口峰值時刻，遮蔽未揭露�
   const revealed = Performance.reportCSV(Performance.build([trade('dated', 'ES', 20, 10)]));
   assert.match(revealed, /2026-12-28T13:03:00.000Z/);
 });
+
+test('績效 CSV 輸出 limitsEstimated 漲跌停估算標記', () => {
+  const estimated = trade('est', '2330', 1000, 800, { limitsEstimated: true });
+  const official = trade('off', '2330', 500, 400, { limitsEstimated: false });
+  const csv = csvObjects(Performance.reportCSV(Performance.build([estimated, official])));
+  const rows = csv.filter(row => row.種類 === '操作' && row.商品 === '2330');
+  assert.deepEqual(rows.map(row => row.漲跌停為估算).sort(), ['否', '是']);
+});

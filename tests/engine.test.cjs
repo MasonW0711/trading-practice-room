@@ -107,6 +107,25 @@ test('舊版部位可先平 ATM 最近一口，剩餘口可再全平或打停損
   assert.equal(E.unitOf('2330'), '張');
 });
 
+test('舊版手動平倉用開盤價，開收不同時不以收盤價成交', () => {
+  const p = E.enter('TX', 1, bar(1, 100, 100, 100, 100), plan([leg(3, 6)]));
+  E.flatten(p, bar(2, 101, 110, 95, 108), 'manual');
+  assert.equal(p.legs[0].exit.price, 101);
+  assert.equal(p.legs[0].exit.reason, 'manual');
+});
+
+test('三口先手動平第一口後，第二口停利才觸發其餘保本', () => {
+  const p = E.enter('NQ', 1, bar(1, 100, 100, 100, 100), plan([leg(2, 4), leg(3, 6), leg(4, 8)], true));
+  E.flatten(p, bar(2, 101, 110, 90, 105), 'manual', 1);
+  assert.equal(p.legs[0].exit.reason, 'manual');
+  assert.equal(p.legs[1].exit, null);
+  assert.equal(p.legs[2].stop, 96);
+  E.settle(p, bar(3, 101, 106, 99, 105));
+  assert.equal(p.legs[1].exit.reason, 'target');
+  assert.equal(p.legs[2].stop, 100);
+  assert.equal(p.legs[2].exit, null);
+});
+
 test('1、3、5、15、60 分 K 採同一已播前綴，合成 OHLCV 與時間錨點', () => {
   const rows = [
     bar(100, 10, 13, 9, 12, 2), bar(101, 12, 14, 11, 13, 3),

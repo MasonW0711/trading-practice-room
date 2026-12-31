@@ -588,3 +588,38 @@ test('先平一口後剩餘一口可打到停損，MAE／MFE 各自累計', () =
   ]);
   assert.deepEqual([snap.gross, snap.net], [-100, -100]);
 });
+
+test('三口先手動平第一口後，第二口停利觸發其餘保本', () => {
+  const position = entry('NQ', 1, bar(m, 100, 100, 100, 100), atm([[2, 4], [3, 6], [4, 8]], true),
+    { slippage: 0, fee: 0, touch: true });
+  assert.equal(X.flatten(position, bar(m + 1, 101, 101, 101, 101), 'manual', undefined, false, null, 1), false);
+  assert.equal(position.legs[0].exit.reason, 'manual');
+  assert.equal(position.legs[2].stop, 96);
+  // 低點高於進場價，避免同根移到保本後立刻觸發。
+  X.advance(position, bar(m + 2, 101, 106, 100.5, 105));
+  assert.equal(position.legs[1].exit.reason, 'target');
+  assert.equal(position.legs[2].stop, 100);
+  assert.equal(position.legs[2].exit, null);
+});
+
+test('flatten 區分價格無效與鎖死，已掛 pendingExit 的口不重送', () => {
+  const limits = { down: 45, up: 55 };
+  const locked = equity(1, 50, atm([[1, 2], [2, 4]]), { slippage: 0 }, limits);
+  X.flatten(locked, bar(m + 1, 45, 45, 45, 45), 'manual', limits, false, null, 1);
+  assert.equal(locked.flattenStatus, 'locked');
+  assert.equal(locked.legs[0].pendingExit, 'manual');
+  assert.equal(locked.legs[1].pendingExit, null);
+  assert.equal(X.flatten(locked, bar(m + 2, 45, 45, 45, 45), 'manual', limits, false, null, 1), false);
+  assert.equal(locked.legs[1].pendingExit, 'manual');
+  assert.equal(locked.legs.filter(leg => !leg.exit && !leg.pendingExit).length, 0);
+
+  const invalid = equity(1, 50, atm([[1, 2]]), { slippage: 0 }, limits);
+  assert.equal(X.flatten(invalid, bar(m + 1, 40, 40, 40, 40), 'manual', limits), false);
+  assert.equal(invalid.flattenStatus, 'invalid');
+  assert.equal(invalid.legs[0].exit, null);
+  assert.equal(invalid.legs[0].pendingExit, null);
+  assert.equal(X.flatten(invalid, bar(m + 1, 40, 40, 40, 40), 'close', limits, true), false);
+  assert.equal(invalid.legs[0].pendingExit, 'close');
+  assert.equal(X.markLocked(invalid, bar(m + 1, 40, 40, 40, 40), limits), true);
+  assert.ok(X.snapshot(invalid).mark);
+});

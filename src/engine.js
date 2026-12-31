@@ -415,11 +415,16 @@ const Engine = (() => {
     leg.exit = { price, reason, minute, points, money: Number((points * product.point).toFixed(2)) };
   }
 
+  function firstNonManualLeg(legs) {
+    return legs.find(leg => !leg.exit || leg.exit.reason !== 'manual') ?? null;
+  }
+
   function settle(position, bar) {
     const [minute, open, high, low] = bar;
     if (minute <= position.minute) return;
     const long = position.direction > 0;
-    const firstOpen = !position.legs[0].exit;
+    const trigger = firstNonManualLeg(position.legs);
+    const awaitingBreakEven = position.be && trigger && !trigger.exit;
     for (const leg of position.legs) {
       if (leg.exit) continue;
       const stopHit = long ? low <= leg.stop : high >= leg.stop;
@@ -431,7 +436,7 @@ const Engine = (() => {
         fill(position, leg, leg.target, 'target', minute);
       }
     }
-    if (position.be && firstOpen && position.legs[0].exit?.reason === 'target') {
+    if (awaitingBreakEven && trigger.exit?.reason === 'target') {
       for (const leg of position.legs) {
         if (!leg.exit) leg.stop = position.entry;
       }
@@ -440,10 +445,12 @@ const Engine = (() => {
 
   function flatten(position, bar, reason, quantity = null) {
     const open = position.legs.map((leg, index) => ({ leg, index })).filter(item => !item.leg.exit);
+    // 舊版部位手動／收盤平倉用下一根開盤價。
+    const fillPrice = bar[1];
     const selected = quantity == null || quantity >= open.length ? open : open.slice()
-      .sort((a, b) => Math.abs(a.leg.target - bar[4]) - Math.abs(b.leg.target - bar[4]) || a.index - b.index)
+      .sort((a, b) => Math.abs(a.leg.target - fillPrice) - Math.abs(b.leg.target - fillPrice) || a.index - b.index)
       .slice(0, Math.max(0, quantity));
-    for (const { leg } of selected) fill(position, leg, bar[4], reason, bar[0]);
+    for (const { leg } of selected) fill(position, leg, fillPrice, reason, bar[0]);
   }
 
   function csvRows(input) {
