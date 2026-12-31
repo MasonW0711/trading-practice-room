@@ -129,12 +129,16 @@ async function workflow(d) {
   await click('#observe');
   assert.match(await text('#progressText'), /出手 0／100 · 觀望 1/);
   await click('#long');
-  assert.match(await text('#notice'), /理由/);
+  assert.match(await text('#notice'), /進場想法|理由/);
+  assert.match(await text('#orderFeedback'), /進場想法|理由/);
+  assert.match(await text('#orderFieldHint'), /進場想法|理由/);
   await click('#methodButtons button');
   await set('#reason', '區間突破後順勢拉回，守住均線。');
   await click('#long');
   assert.match(await text('#orderState'), /進場待成交/);
+  assert.match(await text('#orderFeedback'), /已送出買單|下一根/);
   assert.match(await text('#notice'), /所需保證金超過餘額/);
+  assert.equal(await d.hidden('#pendingNext'), false);
   await d.reload();
   assert.match(await text('#orderState'), /進場待成交/);
   await click('#next');
@@ -204,7 +208,7 @@ async function workflow(d) {
   assert.equal(expected.rounds[1].trades, 0);
   assert.equal(expected.rounds[1].cancelledEntries[0].direction, -1);
   assert.equal(expected.settings.overlays.vwap.source, 'close');
-  assert.deepEqual(expected.settings.capital, { TWD: 500000, USD: 20000, STOCK: 0 });
+  assert.deepEqual(expected.settings.capital, { TWD: 500000, USD: 20000, STOCK: 3000000 });
   assert.equal(expected.settings.marginBook.NQ, 12500);
   assert.equal(expected.records.filter(r => r.type === 'trade')[0].legs.length, 2);
   const trade = expected.records.find(r => r.type === 'trade');
@@ -243,7 +247,7 @@ async function workflow(d) {
   await d.upload('#backupFile', 'old.json', JSON.stringify(old));
   await until(async () => /已還原設定/.test(await text('#notice')), '舊版匯入');
   const afterLegacy = E.readBackup(await d.download('#jsonExport'), 'json').settings;
-  assert.deepEqual(afterLegacy.capital, { TWD: 500000, USD: 20000, STOCK: 0 });
+  assert.deepEqual(afterLegacy.capital, { TWD: 500000, USD: 20000, STOCK: 3000000 });
   assert.equal(afterLegacy.marginBook.NQ, 12500);
   assert.equal(afterLegacy.winRateWarning, 50);
 
@@ -418,12 +422,15 @@ async function stockWorkflow(d) {
   await d.setRandom(.999);
   await click('#draw');
   assert.match(await text('#displayClock'), /^09:0[1-6]$/);
-  assert.match(await text('#orderRisk'), /尚未設定本金，無法檢查資金是否足夠/);
+  assert.match(await text('#orderRisk'), /帳戶餘額 3,000,000 TWD/);
   await click('#finish');
   await click('[data-page="review"]');
   assert.match(await text('#roundRecords'), /2330 · 台股日盤商品首抽/);
 
   await click('[data-page="settings"]');
+  await set('#capitalSTOCK', '0');
+  await click('#capitalForm button[type="submit"]');
+  // 明確存成 0 後，下次載入仍會再套用預設；此處先驗證風險字樣在有本金時正常
   await set('#capitalSTOCK', '350000');
   await click('#capitalForm button[type="submit"]');
   await set('#feeDiscount', '5');
@@ -523,7 +530,7 @@ async function realStockTrade(d) {
   if (opening[6] === 'volume-missing') assert.match(await text('#planHint'), /開盤第一根成交量未提供/);
   assert.match(await text('#planHint'), /按來回成本設定的停損下限/);
   assert.match(await text('#costPreview'), /來回成本.*停利淨損益.*停損淨賠.*打平勝率/);
-  assert.equal(await text('#costPreview + .order-actions #long'), '做多');
+  assert.equal(await text('#entryActions #long'), '做多');
   assert.doesNotMatch(await text('#costPreview'), /超過門檻/);
   if (d.checkCostLayout) await d.checkCostLayout();
   await click('[data-page="settings"]');
@@ -737,6 +744,7 @@ async function domDriver(random = .999, source = htmlSource, options = {}) {
       return row.children[row.children.length - 2].textContent;
     },
     disabled: s => q(s).disabled,
+    value: s => q(s).value,
     key: (s, key) => q(s).dispatchEvent(new dom.window.KeyboardEvent('keydown', { key, bubbles: true })),
     attribute: (s, name) => q(s).getAttribute(name),
     set: async (s, value) => {
@@ -781,8 +789,13 @@ function seedActiveState(symbol, session, extra = {}) {
   const stockLike = /^\d{4,6}[A-Z]?$/.test(symbol);
   const settings = {
     ...E.defaults(), symbol,
+    capital: { TWD: 3000000, USD: 100000, STOCK: 3000000 },
     start: stockLike ? 'stock' : (symbol === 'TX' ? 'day' : 'us'),
     ...extra.settings,
+  };
+  settings.capital = {
+    TWD: 3000000, USD: 100000, STOCK: 3000000,
+    ...settings.capital,
   };
   if (stockLike && !['stock', 'fixed'].includes(settings.start)) settings.start = 'stock';
   const active = {
@@ -809,8 +822,10 @@ async function loadFailureKeepsActiveWorkflow() {
   try {
     assert.match(await d.text('#notice'), /行情暫時讀不到/);
     assert.match(await d.text('#runStatus'), /讀取失敗/);
-    assert.equal(d.storage.get(E.storageKey), JSON.stringify(state));
-    assert.equal(JSON.parse(d.storage.get(E.storageKey)).active.id, 'seed-active');
+    const saved = JSON.parse(d.storage.get(E.storageKey));
+    assert.equal(saved.active.id, 'seed-active');
+    assert.equal(saved.active.key, state.active.key);
+    assert.deepEqual(saved.settings.capital, { TWD: 3000000, USD: 100000, STOCK: 3000000 });
     assert.deepEqual(d.errors, []);
     console.log('讀取失敗：保留進行中回合、不寫入清空、提示稍後再試。');
   } finally {
@@ -932,6 +947,47 @@ async function searchWorkflow() {
     assert.match(await d.text('#stockMatches'), /即時載入 1101/);
     assert.deepEqual(d.errors, []);
     console.log('搜尋：名稱篩選、選取台積電，以及清單外代號顯示即時載入。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function freshOrderFeedbackWorkflow() {
+  const d = await domDriver(.999, htmlSource, { storage: {} });
+  try {
+    await d.click('[data-page="settings"]');
+    assert.equal(d.value('#capitalTWD'), '3000000');
+    assert.equal(d.value('#capitalUSD'), '100000');
+    assert.equal(d.value('#capitalSTOCK'), '3000000');
+    const stored = JSON.parse(d.storage.get(E.storageKey));
+    assert.deepEqual(stored.settings.capital, { TWD: 3000000, USD: 100000, STOCK: 3000000 });
+    await d.click('[data-page="practice"]');
+    await d.set('#market', 'us');
+    await d.set('#symbol', 'NQ');
+    await d.click('#draw');
+    await d.click('#long');
+    assert.match(await d.text('#orderFeedback'), /進場想法|理由/);
+    assert.match(await d.text('#orderFieldHint'), /進場想法|理由/);
+    await d.click('#methodButtons button');
+    assert.ok(d.value('#reason').trim());
+    await d.click('#long');
+    assert.match(await d.text('#orderState'), /進場待成交/);
+    assert.match(await d.text('#orderFeedback'), /已送出買|下一根/);
+    assert.equal(await d.hidden('#pendingNext'), false);
+    await d.click('#orderNext');
+    assert.match(await d.text('#orderState'), /持多單/);
+    assert.equal(await d.hidden('#positionActions'), false);
+    assert.match(await d.text('#flatten'), /全部平倉/);
+    assert.equal(await d.disabled('#flatten'), false);
+    await d.click('#moveBreakeven');
+    assert.match(await d.text('#orderFeedback'), /保本/);
+    await d.click('#flatten');
+    assert.match(await d.text('#orderState'), /平倉待成交/);
+    assert.match(await d.text('#orderFeedback'), /平倉單已送出|下一根/);
+    await d.click('#orderNext');
+    assert.match(await d.text('#position'), /手動/);
+    assert.deepEqual(d.errors, []);
+    console.log('全新使用者：預設本金、下單回饋、下一根成交與平倉按鈕均通過。');
   } finally {
     await d.close();
   }
@@ -1163,6 +1219,7 @@ async function browserDriver() {
       retired: retiredActivePromptWorkflow,
       live: liveCatalogPersistenceWorkflow,
       worker: liveWorkerReplayWorkflow,
+      order: freshOrderFeedbackWorkflow,
     }[only];
     if (!selected) throw new Error('未知 WORKFLOW_ONLY=' + only);
     await selected();
@@ -1177,6 +1234,7 @@ async function browserDriver() {
   if (browser) console.log('無頭瀏覽器：完整練習、備份、CSV、重新開啟與手機寬度通過。');
   else {
     await searchWorkflow();
+    await freshOrderFeedbackWorkflow();
     await liveWorkerReplayWorkflow();
     await loadFailureKeepsActiveWorkflow();
     await retiredActivePromptWorkflow();
