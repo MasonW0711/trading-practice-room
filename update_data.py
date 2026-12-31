@@ -598,6 +598,45 @@ def write_html(html):
     atomic(HTML_ALIAS, html)
 
 
+def coverage_stats(sessions, stock=False):
+    """給設定頁用的摘要，對齊前端 Engine.range，不必一次載入全部分檔。"""
+    days = sorted({session["day"] for session in sessions})
+    missing_open = sum(session["rows"][0][0] - session["start"] for session in sessions)
+    missing_intraday = 0
+    for session in sessions:
+        if not stock:
+            missing_intraday += session["rows"][-1][0] - session["rows"][0][0] + 1 - len(session["rows"])
+            continue
+        continuous = [row for row in session["rows"] if row[0] < session["end"] - 5]
+        missing_intraday += max(0, session["end"] - 5 - min(session["rows"][0][0], session["end"] - 5) - len(continuous))
+    return dict(
+        first=days[0] if days else None, last=days[-1] if days else None, days=len(days),
+        bars=sum(len(session["rows"]) for session in sessions),
+        missingOpen=missing_open, missingIntraday=missing_intraday,
+        openingVolumeMissing=sum(
+            len(session["rows"][0]) > 6 and session["rows"][0][6] == "volume-missing"
+            for session in sessions) if stock else 0,
+        openingMismatchDays=sum(session.get("openCheck", {}).get("status") == "mismatch"
+                                for session in sessions) if stock else 0,
+        missingAuctions=sum(
+            session["section"] == "台股日盤"
+            and (len(session["rows"][-1]) < 7 or session["rows"][-1][6] != "auction")
+            for session in sessions
+        ) if stock else 0,
+    )
+
+
+def worker_connect_src(app_source):
+    match = re.search(r"const WORKER_URL = '([^']*)'", app_source)
+    worker_url = match.group(1) if match else ""
+    parts = ["'self'", "http://127.0.0.1:*", "http://localhost:*"]
+    if worker_url:
+        parsed = re.match(r"https?://[^/]+", worker_url)
+        if parsed:
+            parts.insert(1, parsed.group(0))
+    return " ".join(parts)
+
+
 def package(db, day_limit):
     data = {}
     stocks = stock_data.published(db)
@@ -638,25 +677,32 @@ def package(db, day_limit):
                 sessions.append(session)
         data[symbol] = sessions
     assets = ROOT / "src"
+    app_source = (assets / "app.js").read_text(encoding="utf-8")
     manifest = {}
     for symbol, sessions in data.items():
         if not sessions:
             continue
         payload = json.dumps(sessions, ensure_ascii=False, separators=(",", ":")).encode()
         blob = gzip.compress(payload, compresslevel=9, mtime=0)
-        manifest[symbol] = dict(file=f"data/markets/{symbol}.json.gz",
-                                sha256=hashlib.sha256(blob).hexdigest(), sessions=len(sessions))
+        digest = hashlib.sha256(blob).hexdigest()
+        entry = dict(file=f"data/markets/{symbol}.json.gz", sha256=digest, sessions=len(sessions),
+                     source=sessions[0]["source"], **coverage_stats(sessions, stock=symbol in stocks))
+        if symbol in stocks:
+            entry.update(label=stocks[symbol]["label"], etf=stocks[symbol]["etf"],
+                         exchange=stocks[symbol]["exchange"], yahoo=stocks[symbol]["yahoo"])
+        manifest[symbol] = entry
     encoded = json.dumps(manifest, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     template = (assets / "index.html").read_text(encoding="utf-8")
     stock_json = json.dumps(stocks, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     for marker, replacement in {
+        "/* CONNECT_SRC */": worker_connect_src(app_source),
         "/* STYLE */": (assets / "style.css").read_text(encoding="utf-8"),
         "/* MARKET */": encoded,
         "/* STOCKS */": stock_json,
         "/* ENGINE */": (assets / "engine.js").read_text(encoding="utf-8"),
         "/* EXECUTION */": (assets / "execution.js").read_text(encoding="utf-8"),
         "/* PERFORMANCE */": (assets / "performance.js").read_text(encoding="utf-8"),
-        "/* APP */": (assets / "app.js").read_text(encoding="utf-8"),
+        "/* APP */": app_source,
     }.items():
         if template.count(marker) != 1:
             raise ValueError(f"打包標記異常：{marker}")

@@ -3,6 +3,8 @@
   const E = Engine;
   const $ = id => document.getElementById(id);
   const WORKER_URL = '';
+  const LOAD_TIMEOUT_MS = 15000;
+  const liveCatalogKey = 'manual-futures-practice.live-catalog.v1';
   const manifest = JSON.parse($('market-data').textContent);
   const embedded = {};
   const stockCatalog = JSON.parse($('stock-catalog').textContent);
@@ -15,13 +17,18 @@
     '6239': { label: '力成', etf: false, exchange: 'TWSE', yahoo: '6239.TW' },
     '6278': { label: '台表科', etf: false, exchange: 'TWSE', yahoo: '6278.TW' },
   };
-  E.registerStocks(stockCatalog);
-  E.registerStocks(legacyCatalog);
   const listedStock = symbol => Boolean(stockCatalog[symbol]);
+  const retiredStock = symbol => Boolean(legacyCatalog[symbol]) && !listedStock(symbol);
   const stockCode = value => {
     const match = String(value || '').trim().toUpperCase().match(/^(\d{4,6}[A-Z]?)$/);
     return match ? match[1] : '';
   };
+  const stockSpec = (symbol, info = {}) => ({
+    label: info.label || symbol,
+    etf: typeof info.etf === 'boolean' ? info.etf : symbol.startsWith('00'),
+    exchange: info.exchange || null,
+    yahoo: info.yahoo || null,
+  });
   const csvKey = 'manual-futures-practice.csv.v1';
   const count = new Intl.NumberFormat('zh-TW');
   const num = n => count.format(n);
@@ -37,14 +44,31 @@
   let state = { settings: E.defaults(), records: [], rounds: [], active: null };
   let custom = {};
   let storage;
+  let liveCatalog = {};
   let persistenceIssue = '';
+  E.registerStocks(stockCatalog);
+  E.registerStocks(legacyCatalog);
   try {
     storage = window.localStorage;
+    liveCatalog = JSON.parse(storage.getItem(liveCatalogKey) || '{}');
+    if (liveCatalog && typeof liveCatalog === 'object' && !Array.isArray(liveCatalog)) {
+      E.registerStocks(liveCatalog);
+    } else {
+      liveCatalog = {};
+    }
+    const rawState = storage.getItem(E.storageKey);
+    if (rawState) {
+      try {
+        const found = collectBackupSymbols(JSON.parse(rawState));
+        registerUnknownStocks(found.symbols, found.labels);
+      } catch { /* 先註冊能辨識的代號，真正讀取仍交給 loadState */ }
+    }
     state = E.loadState(storage);
     custom = JSON.parse(storage.getItem(csvKey) || '{}');
   } catch {
     persistenceIssue = '瀏覽器目前無法讀取本機儲存。請匯出本次紀錄，避免關頁後遺失。';
     storage = null;
+    liveCatalog = {};
   }
   let readOnly = false;
   let lastWriter = state.writer ?? null;
@@ -61,7 +85,7 @@
   const chartCache = new Map();
   const performanceVersions = {};
   if (state.settings && E.isStock(state.settings.symbol) && !listedStock(state.settings.symbol)
-      && !legacyCatalog[state.settings.symbol]) {
+      && !legacyCatalog[state.settings.symbol] && !liveCatalog[state.settings.symbol]) {
     state.settings.symbol = '2330';
     state.settings.start = 'stock';
   }
@@ -70,11 +94,59 @@
     $('loadStatus').hidden = !text;
     $('loadStatus').textContent = text || '';
   };
-  async function gunzipJson(url) {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error('行情檔讀取失敗');
-    const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
-    return JSON.parse(await new Response(stream).text());
+  function rememberLiveCatalog(symbol, info) {
+    if (!stockCode(symbol)) return;
+    const spec = stockSpec(symbol, info);
+    E.registerStocks({ [symbol]: spec });
+    liveCatalog = { ...liveCatalog, [symbol]: spec };
+    try { storage?.setItem(liveCatalogKey, JSON.stringify(liveCatalog)); } catch { /* ignore quota */ }
+  }
+  function registerUnknownStocks(symbols, labels = {}) {
+    for (const symbol of symbols) {
+      if (!stockCode(symbol) || Object.hasOwn(E.products, symbol)) continue;
+      rememberLiveCatalog(symbol, liveCatalog[symbol] || legacyCatalog[symbol] ||
+        { label: labels[symbol] || symbol, etf: symbol.startsWith('00') });
+    }
+  }
+  function collectBackupSymbols(value) {
+    const symbols = new Set();
+    const labels = {};
+    if (value?.settings?.symbol) symbols.add(value.settings.symbol);
+    for (const book of [value?.settings?.atmBook, value?.settings?.executionBook, value?.settings?.marginBook]) {
+      Object.keys(book || {}).forEach(symbol => symbols.add(symbol));
+    }
+    for (const record of value?.records || []) {
+      if (record?.symbol) {
+        symbols.add(record.symbol);
+        if (record.productName) labels[record.symbol] = record.productName;
+      }
+    }
+    for (const round of value?.rounds || []) {
+      if (round?.symbol) symbols.add(round.symbol);
+    }
+    if (value?.active?.symbol) symbols.add(value.active.symbol);
+    return { symbols: [...symbols], labels };
+  }
+  async function sha256Hex(buffer) {
+    const digest = await crypto.subtle.digest('SHA-256', buffer);
+    return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+  async function gunzipJson(url, expectedSha) {
+    const controller = new AbortController();
+    const timerId = setTimeout(() => controller.abort(), LOAD_TIMEOUT_MS);
+    try {
+      const response = await fetch(url, { signal: controller.signal, cache: 'no-cache' });
+      if (!response.ok) throw new Error('行情檔讀取失敗');
+      const buffer = await response.arrayBuffer();
+      if (expectedSha) {
+        const digest = await sha256Hex(buffer);
+        if (digest !== expectedSha) throw new Error('行情檔內容與清單不符');
+      }
+      const stream = new Response(buffer).body.pipeThrough(new DecompressionStream('gzip'));
+      return JSON.parse(await new Response(stream).text());
+    } finally {
+      clearTimeout(timerId);
+    }
   }
   function openQuoteDb() {
     return new Promise((resolve, reject) => {
@@ -122,20 +194,22 @@
     } catch { /* 快取失敗不影響這次練習 */ }
   }
   async function ensureLoaded(symbol) {
-    if (!symbol || embedded[symbol]) return embedded[symbol] || [];
+    if (!symbol) return { status: 'missing', sessions: [] };
+    if (embedded[symbol]) return { status: 'ok', sessions: embedded[symbol] };
     const entry = manifest[symbol];
     if (Array.isArray(entry)) {
       embedded[symbol] = entry;
-      return entry;
+      return { status: 'ok', sessions: entry };
     }
-    if (!entry?.file) return [];
+    if (!entry?.file) return { status: 'missing', sessions: [] };
     showLoad('正在載入行情…');
     try {
-      embedded[symbol] = await gunzipJson(entry.file);
-      return embedded[symbol];
+      const url = `${entry.file}?h=${encodeURIComponent(entry.sha256 || '')}`;
+      const sessions = await gunzipJson(url, entry.sha256);
+      embedded[symbol] = sessions;
+      return { status: 'ok', sessions };
     } catch {
-      notice('行情暫時讀不到，請稍後再試。', true);
-      return [];
+      return { status: 'error', sessions: [] };
     } finally {
       showLoad('');
     }
@@ -144,27 +218,34 @@
     if (listedStock(symbol) && manifest[symbol]) return ensureLoaded(symbol);
     if (!WORKER_URL) {
       notice('即時抓取尚未啟用', true);
-      return [];
+      return { status: 'missing', sessions: [] };
     }
     const cached = await readQuoteCache(symbol);
     if (cached?.sessions?.length) {
-      E.registerStocks({ [symbol]: cached.catalog });
+      rememberLiveCatalog(symbol, cached.catalog);
       embedded[symbol] = cached.sessions;
-      return cached.sessions;
+      return { status: 'ok', sessions: cached.sessions };
     }
     showLoad('正在即時抓取…');
     try {
-      const response = await fetch(`${WORKER_URL.replace(/\/$/, '')}/quote?symbol=${encodeURIComponent(symbol)}`);
+      const controller = new AbortController();
+      const timerId = setTimeout(() => controller.abort(), LOAD_TIMEOUT_MS);
+      let response;
+      try {
+        response = await fetch(`${WORKER_URL.replace(/\/$/, '')}/quote?symbol=${encodeURIComponent(symbol)}`,
+          { signal: controller.signal });
+      } finally {
+        clearTimeout(timerId);
+      }
       const payload = await response.json();
       if (!response.ok || !payload?.sessions?.length || !payload.catalog) throw new Error('live');
-      E.registerStocks({ [symbol]: payload.catalog });
+      rememberLiveCatalog(symbol, payload.catalog);
       embedded[symbol] = payload.sessions;
-      manifest[symbol] = payload.sessions;
       await writeQuoteCache(symbol, payload);
-      return payload.sessions;
+      return { status: 'ok', sessions: payload.sessions };
     } catch {
       notice('暫時抓不到，稍後再試', true);
-      return [];
+      return { status: 'error', sessions: [] };
     } finally {
       showLoad('');
     }
@@ -200,11 +281,15 @@
   async function chooseStock(symbol, live = false) {
     if (readOnly || running()) return;
     if (live || !listedStock(symbol)) {
-      const sessions = await loadLive(symbol);
-      if (!sessions.length) return;
+      const loaded = await loadLive(symbol);
+      if (loaded.status !== 'ok' || !loaded.sessions.length) return;
       $('symbol').dataset.market = '';
     } else {
-      await ensureLoaded(symbol);
+      const loaded = await ensureLoaded(symbol);
+      if (loaded.status === 'error') {
+        notice('行情暫時讀不到，請稍後再試。', true);
+        return;
+      }
     }
     const s = settings();
     s.atmBook = { ...s.atmBook, [s.symbol]: s.atm };
@@ -319,20 +404,20 @@
   function updateCoverage() {
     coverage = [];
     for (const symbol of Object.keys(E.products)) {
-      if (E.isStock(symbol) && !listedStock(symbol) && !embedded[symbol] && !custom[symbol]?.length) continue;
-      const batch = embedded[symbol] || [];
-      coverage.push({ symbol, source: batch[0]?.source || '無真實資料', stats: E.range(batch) });
+      const entry = manifest[symbol];
+      if (E.isStock(symbol) && !listedStock(symbol) && !embedded[symbol] && !custom[symbol]?.length && !entry) continue;
+      const batch = embedded[symbol] || (Array.isArray(entry) ? entry : []);
+      const summary = entry && !Array.isArray(entry) ? entry : null;
+      const stats = batch.length ? E.range(batch) : summary ? {
+        first: summary.first, last: summary.last, days: summary.days || 0, bars: summary.bars || 0,
+        missingOpen: summary.missingOpen || 0, missingIntraday: summary.missingIntraday || 0,
+        openingVolumeMissing: summary.openingVolumeMissing || 0,
+        openingMismatchDays: summary.openingMismatchDays || 0,
+        missingAuctions: summary.missingAuctions || 0,
+      } : E.range([]);
+      coverage.push({ symbol, source: batch[0]?.source || summary?.source || '無真實資料', stats });
       if (custom[symbol]?.length) coverage.push({ symbol, source: '使用者匯入 CSV',
         stats: E.range(custom[symbol]) });
-    }
-  }
-  async function loadManifestSymbols() {
-    showLoad('正在載入行情清單…');
-    try {
-      await Promise.all(Object.keys(manifest).filter(symbol => manifest[symbol]?.file || Array.isArray(manifest[symbol]))
-        .map(symbol => ensureLoaded(symbol)));
-    } finally {
-      showLoad('');
     }
   }
 
@@ -375,15 +460,9 @@
       else button.removeAttribute('aria-current');
     });
     if (page === 'settings') {
-      document.body.dataset.busy = '1';
-      try {
-        await loadManifestSymbols();
-        updateCoverage();
-        syncForms();
-        renderCoverage();
-      } finally {
-        delete document.body.dataset.busy;
-      }
+      updateCoverage();
+      syncForms();
+      renderCoverage();
     }
     if (page === 'review') renderReview();
     if (page === 'performance') renderPerformance();
@@ -468,9 +547,13 @@
     $('productName').textContent = product.label;
     $('contractSpec').textContent = stock ? `每張 1,000 股｜${product.etf ? 'ETF' : '股票'}價位分級跳動` :
       `最小跳動 ${product.tick}｜每點 ${shortMoney(product.point)} ${product.currency}`;
+    const hasActive = Boolean(a && !a.ended);
+    const loadFailed = hasActive && !source && Boolean(listedStock(a.symbol) || manifest[a.symbol]);
+    const stranded = hasActive && !source && !loadFailed;
     statusTag($('runStatus'), readOnly ? '唯讀' : isRunning ?
       (terminal ? '最後一根' : timer ? '播放中' : '已暫停') :
-      source && a?.ended ? '已結束' : '尚未開始', isRunning && !readOnly);
+      stranded ? '待結束' : loadFailed ? '讀取失敗' : source && a?.ended ? '已結束' : '尚未開始',
+      (isRunning || stranded || loadFailed) && !readOnly);
     $('displayClock').textContent = current ? E.clock(barTime(current)) : '--:--';
     let timeLabel = current && a.ended ? `${source.day} · ${source.section}` : '台北時間';
     if (s.exchangeClock && current) {
@@ -481,9 +564,9 @@
     $('play').disabled = readOnly || !isRunning || Boolean(timer) || terminal;
     $('pause').disabled = !timer;
     $('next').disabled = readOnly || !isRunning;
-    $('finish').disabled = readOnly || !isRunning;
+    $('finish').disabled = readOnly || (!isRunning && !stranded);
     $('finish').textContent = terminal ? '完成回合' : position ? '結束並平倉' : '結束本回合';
-    $('draw').disabled = readOnly || isRunning;
+    $('draw').disabled = readOnly || isRunning || hasActive;
     const orderDisabled = readOnly || !isRunning || Boolean(position || pending);
     $('long').disabled = orderDisabled || terminal || Boolean(stockOrderIssue(source, 1));
     $('short').disabled = orderDisabled || terminal || Boolean(stockOrderIssue(source, -1));
@@ -875,8 +958,12 @@
 
   async function draw() {
     if (readOnly || running()) return;
-    await ensureLoaded(settings().symbol);
+    const loaded = await ensureLoaded(settings().symbol);
     const s = settings();
+    if (loaded.status === 'error') {
+      notice('行情暫時讀不到，請稍後再試。', true);
+      return;
+    }
     if (!available(s.symbol).length) {
       notice(listedStock(s.symbol) || !E.isStock(s.symbol)
         ? '這個商品的行情還沒準備好。請稍後再試，或改選其他商品。'
@@ -1218,8 +1305,35 @@
     active().pending = null;
   }
 
+  function abandonActive() {
+    const a = active();
+    if (!a || a.ended) return;
+    a.ended = true;
+    a.position = null;
+    a.pending = null;
+    a.shadows = [];
+    const current = round();
+    if (current) {
+      current.ended = true;
+      current.early = true;
+      current.revision = (current.revision || 0) + 1;
+    }
+    state.active = null;
+    stop();
+    save();
+    syncToolbar();
+    renderPractice();
+  }
+
   function finishRound() {
-    if (readOnly || !running()) return;
+    if (readOnly) return;
+    if (active() && !active().ended && !session()) {
+      abandonActive();
+      persistenceIssue = '';
+      notice('已結束本回合。這檔目前沒有可用行情。');
+      return;
+    }
+    if (!running()) return;
     cancelPendingEntry();
     if ((active().position || active().shadows.length) && active().index + 1 < session().rows.length) {
       active().pending = { end: true };
@@ -1299,7 +1413,12 @@
         (value === 'stock' && stockCatalog['2330'] ? '2330' : null) ??
         pool.find(code => available(code).length) ?? pool[0];
       if (!symbol) { syncToolbar(); return; }
-      await ensureLoaded(symbol);
+      const loaded = await ensureLoaded(symbol);
+      if (loaded.status === 'error') {
+        notice('行情暫時讀不到，請稍後再試。', true);
+        syncToolbar();
+        return;
+      }
       s.atmBook = { ...s.atmBook, [s.symbol]: s.atm };
       s.symbol = symbol;
       s.atm = s.atmBook[symbol] || E.defaultATM(symbol);
@@ -1897,6 +2016,7 @@
       return;
     }
     const target = $('csvSymbol').value;
+    document.body.dataset.busy = '1';
     try {
       if (file.size > 15 * 1024 * 1024) throw new Error('檔案超過 15 MB，請按日期分批匯入。');
       const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
@@ -1922,7 +2042,14 @@
         renderCoverage();
         notice(`已匯入 ${target} 的 ${sessions.length} 個時段。${stored ? '' : ' 瀏覽器未能保存行情，關頁後需重新匯入。'}`, !stored);
       } else {
-        const parsed = E.readBackup(text, file.name.toLowerCase().endsWith('.csv') ? 'csv' : 'json', settings());
+        const format = file.name.toLowerCase().endsWith('.csv') ? 'csv' : 'json';
+        if (format === 'json') {
+          const found = collectBackupSymbols(JSON.parse(text));
+          registerUnknownStocks(found.symbols, found.labels);
+        } else {
+          registerUnknownStocks([...text.matchAll(/"symbol"\s*:\s*"(\d{4,6}[A-Z]?)"/g)].map(match => match[1]));
+        }
+        const parsed = E.readBackup(text, format, settings());
         const before = state.records.length;
         state = { settings: parsed.settings, records: E.mergeLedger(state.records, parsed.records),
           rounds: E.mergeLedger(state.rounds, parsed.rounds), active: null };
@@ -1935,6 +2062,8 @@
       }
     } catch (error) {
       notice(`匯入失敗 · ${error.message}`, true);
+    } finally {
+      delete document.body.dataset.busy;
     }
   }
 
@@ -2031,8 +2160,18 @@
   }
 
   async function boot() {
-    await ensureLoaded(settings().symbol);
-    if (active()) await ensureLoaded(active().symbol);
+    const settingLoad = await ensureLoaded(settings().symbol);
+    const activeLoad = active() ? await ensureLoaded(active().symbol) : { status: 'ok', sessions: [] };
+    if (settingLoad.status === 'error' || activeLoad.status === 'error') {
+      persistenceIssue = '行情暫時讀不到，請稍後再試。可重新整理頁面再試。';
+      updateCoverage();
+      syncToolbar();
+      methods();
+      renderPractice();
+      notice();
+      document.body.dataset.ready = '1';
+      return;
+    }
     let invalidActive = false;
     if (active()) {
       const a = active();
@@ -2040,7 +2179,9 @@
       if (current && a.cursor != null) a.index = current.rows.findIndex(row => row[0] === a.cursor);
       const contractChanged = a.contract != null && a.contract !== current?.contract;
       a.shadows ||= [];
-      if (!current || !latest() || contractChanged || a.symbol !== settings().symbol) {
+      if (retiredStock(a.symbol) && (!current || !latest() || a.symbol !== settings().symbol)) {
+        persistenceIssue = `${a.symbol} 這檔已不在清單。請自行按「結束本回合」結束進行中的練習。`;
+      } else if (!current || !latest() || contractChanged || a.symbol !== settings().symbol) {
         if (a.position && isNew(a.position)) writeTrade(a.position);
         for (const position of a.shadows) writeTrade(position);
         state.active = null;

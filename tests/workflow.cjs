@@ -596,11 +596,15 @@ async function realStockTrade(d) {
     freshDaysIn2317: fresh.length, nextDay: next.day }));
 }
 
-async function domDriver(random = .999, source = htmlSource) {
+async function domDriver(random = .999, source = htmlSource, options = {}) {
   const { JSDOM, VirtualConsole } = require(path.join(tmp, 'test-node/node_modules/jsdom'));
   const errors = [];
   const downloads = new Map();
   const saved = new Map();
+  const failFiles = options.failFiles || [];
+  for (const [key, value] of Object.entries(options.storage || {})) {
+    saved.set(key, typeof value === 'string' ? value : JSON.stringify(value));
+  }
   let randomValue = random;
   let dom;
   let captured;
@@ -612,11 +616,19 @@ async function domDriver(random = .999, source = htmlSource) {
       url: fileUrl, runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: console,
       beforeParse(window) {
         window.Math.random = () => randomValue;
-        Object.defineProperty(window, 'localStorage', { value: {
-          getItem: k => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v),
-        } });
+        Object.defineProperty(window, 'localStorage', {
+          configurable: true,
+          value: {
+            getItem: k => saved.get(k) ?? null,
+            setItem: (k, v) => saved.set(k, v),
+            removeItem: k => saved.delete(k),
+            clear: () => saved.clear(),
+          },
+        });
         for (const [prop, value] of [['clientWidth', 460], ['clientHeight', 350]]) {
-          Object.defineProperty(window.HTMLElement.prototype, prop, { get: () => value });
+          Object.defineProperty(window.HTMLElement.prototype, prop, {
+            configurable: true, get: () => value,
+          });
         }
         window.HTMLCanvasElement.prototype.getContext = () => ({
           setTransform() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {},
@@ -625,6 +637,10 @@ async function domDriver(random = .999, source = htmlSource) {
         window.ResizeObserver = class { observe() {} };
         window.TextDecoder = TextDecoder;
         window.Blob = Blob;
+        Object.defineProperty(window, 'crypto', {
+          configurable: true,
+          value: require('crypto').webcrypto,
+        });
         window.URL.createObjectURL = blob => {
           const link = 'blob:' + downloads.size;
           downloads.set(link, blob);
@@ -637,7 +653,12 @@ async function domDriver(random = .999, source = htmlSource) {
         window.DecompressionStream = DecompressionStream;
         window.fetch = async input => {
           const url = new URL(String(input), fileUrl);
+          if (failFiles.some(name => url.pathname.includes(name) || String(input).includes(name))) {
+            throw new TypeError('Failed to fetch');
+          }
           if (url.protocol !== 'file:') return globalThis.fetch(url);
+          url.search = '';
+          url.hash = '';
           const file = fileURLToPath(url);
           if (!fs.existsSync(file)) return new Response('missing', { status: 404 });
           return new Response(fs.readFileSync(file), { status: 200 });
@@ -685,11 +706,15 @@ async function domDriver(random = .999, source = htmlSource) {
       assert.ok(captured, '未觸發備份下載');
       return captured.text();
     },
-    upload: (s, name, value) => {
+    upload: async (s, name, value) => {
       const bytes = new TextEncoder().encode(value);
-      const file = { name, size: bytes.length, arrayBuffer: async () => bytes.buffer };
+      const file = {
+        name, size: bytes.length,
+        arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+      };
       Object.defineProperty(q(s), 'files', { configurable: true, value: [file] });
       q(s).dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+      await settled();
     },
     peerWrite: () => {
       const raw = JSON.parse(saved.get(E.storageKey));
@@ -699,8 +724,117 @@ async function domDriver(random = .999, source = htmlSource) {
       dom.window.dispatchEvent(new dom.window.StorageEvent('storage', { key: E.storageKey, newValue }));
     },
     setRandom: value => { randomValue = value; },
+    storage: saved,
     reload: load, close: () => dom?.window.close(),
   };
+}
+
+function seedActiveState(symbol, session, extra = {}) {
+  const stockLike = /^\d{4,6}[A-Z]?$/.test(symbol);
+  const settings = {
+    ...E.defaults(), symbol,
+    start: stockLike ? 'stock' : (symbol === 'TX' ? 'day' : 'us'),
+    ...extra.settings,
+  };
+  if (stockLike && !['stock', 'fixed'].includes(settings.start)) settings.start = 'stock';
+  const active = {
+    id: 'seed-active', symbol, key: session.id, contract: session.contract || '',
+    index: 0, cursor: session.rows[0][0],
+    position: null, shadows: [], pending: null, ended: false,
+  };
+  const rounds = [{
+    id: 'seed-active', symbol, day: session.day, section: session.section,
+    drawNumber: 1, played: 1, trades: 0, ended: false, revision: 1,
+  }];
+  return {
+    version: E.backupVersion, settings, records: extra.records || [], rounds, active, writer: 'tester',
+  };
+}
+
+async function loadFailureKeepsActiveWorkflow() {
+  const session = marketData['2330'][0];
+  const state = seedActiveState('2330', session);
+  const d = await domDriver(.999, htmlSource, {
+    storage: { [E.storageKey]: JSON.stringify(state) },
+    failFiles: ['2330.json.gz'],
+  });
+  try {
+    assert.match(await d.text('#notice'), /行情暫時讀不到/);
+    assert.match(await d.text('#runStatus'), /讀取失敗/);
+    assert.equal(d.storage.get(E.storageKey), JSON.stringify(state));
+    assert.equal(JSON.parse(d.storage.get(E.storageKey)).active.id, 'seed-active');
+    assert.deepEqual(d.errors, []);
+    console.log('讀取失敗：保留進行中回合、不寫入清空、提示稍後再試。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function retiredActivePromptWorkflow() {
+  const session = {
+    id: '1101-retired', day: '2026-12-01', section: '台股日盤', start: 0, end: 10, contract: '',
+    source: 'legacy', rows: [[0, 10, 11, 9, 10, 1], [1, 10, 11, 9, 10, 1]],
+  };
+  const state = seedActiveState('1101', session, {
+    settings: { atm: E.defaultATM('2330'), atmBook: { 1101: E.defaultATM('2330') } },
+  });
+  const d = await domDriver(.999, htmlSource, {
+    storage: { [E.storageKey]: JSON.stringify(state) },
+  });
+  try {
+    assert.match(await d.text('#notice'), /這檔已不在清單/);
+    assert.match(await d.text('#runStatus'), /待結束/);
+    assert.equal(JSON.parse(d.storage.get(E.storageKey)).active?.id, 'seed-active');
+    await d.click('#finish');
+    assert.equal(JSON.parse(d.storage.get(E.storageKey)).active, null);
+    assert.match(await d.text('#notice'), /已結束本回合/);
+    assert.deepEqual(d.errors, []);
+    console.log('已移除清單：未完成回合提示「這檔已不在清單」，可由使用者結束。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function liveCatalogPersistenceWorkflow() {
+  const catalog = { '1102': { label: '亞泥', etf: false, exchange: 'TWSE', yahoo: '1102.TW' } };
+  const settings = {
+    ...E.defaults(), symbol: '1102', start: 'stock', atm: E.defaultATM('2330'),
+    atmBook: { 1102: E.defaultATM('2330') },
+  };
+  const state = {
+    version: E.backupVersion, settings, records: [], rounds: [], active: null, writer: 'tester',
+  };
+  const d = await domDriver(.999, htmlSource, {
+    storage: {
+      [E.storageKey]: JSON.stringify(state),
+      'manual-futures-practice.live-catalog.v1': JSON.stringify(catalog),
+    },
+  });
+  try {
+    assert.equal(await d.text('#ticker'), '1102');
+    assert.match(await d.text('#productName'), /亞泥/);
+    assert.deepEqual(d.errors, []);
+    const backup = {
+      version: E.backupVersion,
+      settings: {
+        ...E.defaults(), symbol: '1216', start: 'stock', atm: E.defaultATM('2330'),
+        atmBook: { 1216: E.defaultATM('2330') },
+      },
+      records: [],
+      rounds: [],
+    };
+    await d.click('[data-page="settings"]');
+    await d.upload('#backupFile', 'backup.json', JSON.stringify(backup));
+    assert.match(await d.text('#notice'), /已還原設定/);
+    await d.click('[data-page="practice"]');
+    assert.equal(await d.text('#ticker'), '1216');
+    const live = JSON.parse(d.storage.get('manual-futures-practice.live-catalog.v1'));
+    assert.equal(live['1216'].label, '1216');
+    assert.deepEqual(d.errors, []);
+    console.log('即時商品目錄：重整前先註冊，匯入未知代號備份也可讀取。');
+  } finally {
+    await d.close();
+  }
 }
 
 async function searchWorkflow() {
@@ -917,6 +1051,18 @@ async function browserDriver() {
 (async () => {
   const browser = process.argv.includes('--browser');
   const open = browser ? browserDriver : domDriver;
+  const only = process.env.WORKFLOW_ONLY;
+  if (only) {
+    const selected = {
+      search: searchWorkflow,
+      loadfail: loadFailureKeepsActiveWorkflow,
+      retired: retiredActivePromptWorkflow,
+      live: liveCatalogPersistenceWorkflow,
+    }[only];
+    if (!selected) throw new Error('未知 WORKFLOW_ONLY=' + only);
+    await selected();
+    return;
+  }
   for (const scenario of [realStockTrade, workflow]) {
     const driver = await open();
     if (!driver) { process.exitCode = 2; return; }
@@ -926,6 +1072,9 @@ async function browserDriver() {
   if (browser) console.log('無頭瀏覽器：完整練習、備份、CSV、重新開啟與手機寬度通過。');
   else {
     await searchWorkflow();
+    await loadFailureKeepsActiveWorkflow();
+    await retiredActivePromptWorkflow();
+    await liveCatalogPersistenceWorkflow();
     await txLimitWorkflow();
     await isolatedDataWorkflow();
     console.log('DOM 整合測試：設定、雙圖、練習、績效、鎖死估值、備份、CSV 與重新開啟通過。');

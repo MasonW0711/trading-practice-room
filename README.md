@@ -26,11 +26,13 @@
 
 Worker 程式在 `worker/`。沒有部署時，清單內股票仍可練習；輸入清單外代號會顯示「即時抓取尚未啟用」。Yahoo 失敗或查詢太頻繁時，畫面顯示「暫時抓不到，稍後再試」。
 
+目前用 Cache API 做每 IP 限流，這是**最佳努力**的防護：沒有 Durable Object 時，限流狀態可能因邊緣節點不同而各自計算，無法保證全網嚴格一致。
+
 部署後的網址格式是：
 
 `https://trading-practice-room-quotes.<你的-workers-子網域>.workers.dev`
 
-把這個網址填進 `src/app.js` 的 `WORKER_URL`，再重新打包 `index.html`。
+把這個網址填進 `src/app.js` 的 `WORKER_URL`，再重新打包 `index.html`。打包時會依 `WORKER_URL` 寫入 CSP 的 `connect-src`（未設定時只允許本機）；請勿再使用 `*.workers.dev` 萬用字元。
 
 ### 你需要做的設定
 
@@ -41,7 +43,7 @@ Worker 程式在 `worker/`。沒有部署時，清單內股票仍可練習；輸
 3. 合併後，`worker/` 有變更或到 Actions 手動執行 Deploy quote worker，就會部署。密鑰還沒設定時，這個流程會略過部署，不會讓檢查失敗。
 4. 部署成功後，把 Worker 網址填回 `WORKER_URL` 並再開一個只改這個網址的 PR。
 
-本機可用 `npx wrangler@4 dev --config worker/wrangler.jsonc`，測試用 `node --test worker/test/quote.test.js`。
+本機可用 `npx wrangler@4.177.0 dev --config worker/wrangler.jsonc`，測試用 `node --test worker/test/quote.test.js`。部署 workflow 只在 `main` 執行，並鎖定同一版 Wrangler。
 
 ## 自動更新行情
 
