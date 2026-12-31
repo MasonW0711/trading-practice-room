@@ -2,7 +2,7 @@
   'use strict';
   const E = Engine;
   const $ = id => document.getElementById(id);
-  const WORKER_URL = '';
+  const WORKER_URL = 'https://trading-practice-room-quotes.masonw-ipad.workers.dev';
   const LOAD_TIMEOUT_MS = 15000;
   const liveCatalogKey = 'manual-futures-practice.live-catalog.v1';
   const manifest = JSON.parse($('market-data').textContent);
@@ -223,7 +223,11 @@
       embedded[symbol] = cached.sessions;
       return { status: 'ok', sessions: cached.sessions };
     }
-    if (WORKER_URL) return loadLive(symbol);
+    if (WORKER_URL) {
+      const loaded = await loadLive(symbol);
+      // 開機還原抓不到時當缺行情，保留進行中回合；主動選股才顯示暫時抓不到。
+      return loaded.status === 'error' ? { status: 'missing', sessions: [] } : loaded;
+    }
     return { status: 'missing', sessions: [] };
   }
   async function loadLive(symbol) {
@@ -292,29 +296,34 @@
   }
   async function chooseStock(symbol, live = false) {
     if (readOnly || running()) return;
-    if (live || !listedStock(symbol)) {
-      const loaded = await loadLive(symbol);
-      if (loaded.status !== 'ok' || !loaded.sessions.length) return;
-      $('symbol').dataset.market = '';
-    } else {
-      const loaded = await ensureLoaded(symbol);
-      if (loaded.status === 'error') {
-        notice('行情暫時讀不到，請稍後再試。', true);
-        return;
+    document.body.dataset.busy = '1';
+    try {
+      if (live || !listedStock(symbol)) {
+        const loaded = await loadLive(symbol);
+        if (loaded.status !== 'ok' || !loaded.sessions.length) return;
+        $('symbol').dataset.market = '';
+      } else {
+        const loaded = await ensureLoaded(symbol);
+        if (loaded.status === 'error') {
+          notice('行情暫時讀不到，請稍後再試。', true);
+          return;
+        }
       }
+      const s = settings();
+      s.atmBook = { ...s.atmBook, [s.symbol]: s.atm };
+      s.symbol = symbol;
+      s.atm = s.atmBook[symbol] || E.defaultATM(symbol);
+      s.start = 'stock';
+      state.active = null;
+      $('stockSearch').value = `${symbol} · ${E.products[symbol]?.label || ''}`.trim();
+      $('stockMatches').hidden = true;
+      save();
+      syncToolbar();
+      renderPractice();
+      refreshRemaining();
+    } finally {
+      delete document.body.dataset.busy;
     }
-    const s = settings();
-    s.atmBook = { ...s.atmBook, [s.symbol]: s.atm };
-    s.symbol = symbol;
-    s.atm = s.atmBook[symbol] || E.defaultATM(symbol);
-    s.start = 'stock';
-    state.active = null;
-    $('stockSearch').value = `${symbol} · ${E.products[symbol]?.label || ''}`.trim();
-    $('stockMatches').hidden = true;
-    save();
-    syncToolbar();
-    renderPractice();
-    refreshRemaining();
   }
   const active = () => state.active;
   const available = symbol => [...(embedded[symbol] || []), ...(custom[symbol] || [])];

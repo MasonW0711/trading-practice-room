@@ -596,12 +596,43 @@ async function realStockTrade(d) {
     freshDaysIn2317: fresh.length, nextDay: next.day }));
 }
 
+function mockLiveQuote(symbol, overrides = {}) {
+  const base = marketData['2330'][0];
+  const settlement = Number(base.rows[0][1]);
+  const session = {
+    ...base,
+    id: `${symbol}-live`,
+    source: `Yahoo Finance ${symbol}.TW`,
+    dayTrade: null,
+    shortAllowed: null,
+    dayTradeSource: null,
+    limits: {
+      up: settlement * 1.1,
+      down: settlement * 0.9,
+      settlement,
+      referenceDay: '2026-11-30',
+      source: 'Yahoo 日線估算',
+    },
+    estimated: ['limits', 'dayTrade', 'shortAllowed', 'closeAuction'],
+    ...overrides.session,
+  };
+  return {
+    symbol,
+    catalog: { label: overrides.label || `${symbol} 測試股`, etf: false, exchange: 'TWSE', yahoo: `${symbol}.TW` },
+    sessions: overrides.sessions || [session],
+    estimated: true,
+    notes: ['漲跌停、當沖與先賣後買資格由 Yahoo 資料估算，未經官方核對。未核實的交易日依既有規則僅供回放。'],
+  };
+}
+
 async function domDriver(random = .999, source = htmlSource, options = {}) {
   const { JSDOM, VirtualConsole } = require(path.join(tmp, 'test-node/node_modules/jsdom'));
   const errors = [];
   const downloads = new Map();
   const saved = new Map();
   const failFiles = options.failFiles || [];
+  const workerQuotes = options.workerQuotes || {};
+  const workerCalls = [];
   for (const [key, value] of Object.entries(options.storage || {})) {
     saved.set(key, typeof value === 'string' ? value : JSON.stringify(value));
   }
@@ -610,6 +641,7 @@ async function domDriver(random = .999, source = htmlSource, options = {}) {
   let captured;
   const load = async () => {
     dom?.window.close();
+    workerCalls.length = 0;
     const console = new VirtualConsole();
     console.on('jsdomError', error => errors.push(error.message));
     dom = new JSDOM(source, {
@@ -651,8 +683,23 @@ async function domDriver(random = .999, source = htmlSource, options = {}) {
         window.Response = Response;
         window.Blob = Blob;
         window.DecompressionStream = DecompressionStream;
-        window.fetch = async input => {
+        window.fetch = async (input, init) => {
           const url = new URL(String(input), fileUrl);
+          if (/\/quote(?:\?|$)/.test(url.pathname + url.search) || url.hostname.includes('workers.dev')) {
+            workerCalls.push({ href: url.href, symbol: url.searchParams.get('symbol'), init });
+            const symbol = url.searchParams.get('symbol');
+            const mock = Object.prototype.hasOwnProperty.call(workerQuotes, symbol)
+              ? workerQuotes[symbol]
+              : null;
+            if (!mock || mock === 'error') {
+              return new Response(JSON.stringify({ error: 'mocked' }), {
+                status: 502, headers: { 'Content-Type': 'application/json' },
+              });
+            }
+            return new Response(JSON.stringify(mock), {
+              status: 200, headers: { 'Content-Type': 'application/json' },
+            });
+          }
           if (failFiles.some(name => url.pathname.includes(name) || String(input).includes(name))) {
             throw new TypeError('Failed to fetch');
           }
@@ -725,6 +772,7 @@ async function domDriver(random = .999, source = htmlSource, options = {}) {
     },
     setRandom: value => { randomValue = value; },
     storage: saved,
+    workerCalls,
     reload: load, close: () => dom?.window.close(),
   };
 }
@@ -881,11 +929,37 @@ async function searchWorkflow() {
     assert.match(await d.text('#dataHint'), /Yahoo Finance 2330/);
     await d.click('#finish');
     await d.set('#stockSearch', '1101');
-    assert.match(await d.text('#stockMatches'), /即時抓取尚未啟用/);
-    await d.click('#stockMatches button');
-    assert.match(await d.text('#notice'), /即時抓取尚未啟用/);
+    assert.match(await d.text('#stockMatches'), /即時載入 1101/);
     assert.deepEqual(d.errors, []);
-    console.log('搜尋與清單外代號：名稱篩選、選取台積電，以及尚未啟用的即時抓取提示均通過。');
+    console.log('搜尋：名稱篩選、選取台積電，以及清單外代號顯示即時載入。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function liveWorkerReplayWorkflow() {
+  const quote = mockLiveQuote('1785', { label: '魚躍' });
+  const d = await domDriver(.999, htmlSource, { workerQuotes: { 1785: quote } });
+  try {
+    await d.click('[data-page="practice"]');
+    await d.set('#market', 'stock');
+    await d.set('#stockSearch', '1785');
+    assert.match(await d.text('#stockMatches'), /即時載入 1785/);
+    await d.click('#stockMatches button');
+    assert.equal(d.workerCalls.length, 1);
+    assert.equal(d.workerCalls[0].symbol, '1785');
+    assert.match(d.workerCalls[0].href, /\/quote\?symbol=1785/);
+    assert.equal(await d.text('#ticker'), '1785');
+    assert.match(await d.text('#productName'), /魚躍/);
+    await d.click('#draw');
+    assert.match(await d.text('#dataHint'), /Yahoo Finance 1785/);
+    assert.equal(await d.disabled('#long'), true);
+    assert.equal(await d.disabled('#short'), true);
+    assert.match(await d.text('#planHint'), /當日現股當沖資格未開放或未核實，僅供回放/);
+    const live = JSON.parse(d.storage.get('manual-futures-practice.live-catalog.v1'));
+    assert.equal(live['1785'].label, '魚躍');
+    assert.deepEqual(d.errors, []);
+    console.log('清單外代號：向 Worker 請求、註冊目錄，且未核實當沖僅供回放。');
   } finally {
     await d.close();
   }
@@ -1088,6 +1162,7 @@ async function browserDriver() {
       loadfail: loadFailureKeepsActiveWorkflow,
       retired: retiredActivePromptWorkflow,
       live: liveCatalogPersistenceWorkflow,
+      worker: liveWorkerReplayWorkflow,
     }[only];
     if (!selected) throw new Error('未知 WORKFLOW_ONLY=' + only);
     await selected();
@@ -1102,6 +1177,7 @@ async function browserDriver() {
   if (browser) console.log('無頭瀏覽器：完整練習、備份、CSV、重新開啟與手機寬度通過。');
   else {
     await searchWorkflow();
+    await liveWorkerReplayWorkflow();
     await loadFailureKeepsActiveWorkflow();
     await retiredActivePromptWorkflow();
     await liveCatalogPersistenceWorkflow();
