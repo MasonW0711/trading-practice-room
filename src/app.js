@@ -214,6 +214,18 @@
       showLoad('');
     }
   }
+  async function restoreMarket(symbol) {
+    if (!symbol) return { status: 'ok', sessions: [] };
+    if (!E.isStock(symbol) || listedStock(symbol) || manifest[symbol]) return ensureLoaded(symbol);
+    const cached = await readQuoteCache(symbol);
+    if (cached?.sessions?.length) {
+      rememberLiveCatalog(symbol, cached.catalog || liveCatalog[symbol] || { label: symbol });
+      embedded[symbol] = cached.sessions;
+      return { status: 'ok', sessions: cached.sessions };
+    }
+    if (WORKER_URL) return loadLive(symbol);
+    return { status: 'missing', sessions: [] };
+  }
   async function loadLive(symbol) {
     if (listedStock(symbol) && manifest[symbol]) return ensureLoaded(symbol);
     if (!WORKER_URL) {
@@ -2160,8 +2172,8 @@
   }
 
   async function boot() {
-    const settingLoad = await ensureLoaded(settings().symbol);
-    const activeLoad = active() ? await ensureLoaded(active().symbol) : { status: 'ok', sessions: [] };
+    const settingLoad = await restoreMarket(settings().symbol);
+    const activeLoad = active() ? await restoreMarket(active().symbol) : { status: 'ok', sessions: [] };
     if (settingLoad.status === 'error' || activeLoad.status === 'error') {
       persistenceIssue = '行情暫時讀不到，請稍後再試。可重新整理頁面再試。';
       updateCoverage();
@@ -2181,6 +2193,8 @@
       a.shadows ||= [];
       if (retiredStock(a.symbol) && (!current || !latest() || a.symbol !== settings().symbol)) {
         persistenceIssue = `${a.symbol} 這檔已不在清單。請自行按「結束本回合」結束進行中的練習。`;
+      } else if (E.isStock(a.symbol) && !listedStock(a.symbol) && (!current || !latest())) {
+        persistenceIssue = `${a.symbol} 目前沒有可用行情。請自行按「結束本回合」結束進行中的練習。`;
       } else if (!current || !latest() || contractChanged || a.symbol !== settings().symbol) {
         if (a.position && isNew(a.position)) writeTrade(a.position);
         for (const position of a.shadows) writeTrade(position);

@@ -837,6 +837,36 @@ async function liveCatalogPersistenceWorkflow() {
   }
 }
 
+async function liveActiveRoundKeepsWorkflow() {
+  const session = {
+    id: '1102-live', day: '2026-12-01', section: '台股日盤', start: 0, end: 10, contract: '',
+    source: 'live', rows: [[0, 20, 21, 19, 20, 1], [1, 20, 21, 19, 20, 1]],
+  };
+  const state = seedActiveState('1102', session, {
+    settings: { atm: E.defaultATM('2330'), atmBook: { 1102: E.defaultATM('2330') } },
+  });
+  const d = await domDriver(.999, htmlSource, {
+    storage: {
+      [E.storageKey]: JSON.stringify(state),
+      'manual-futures-practice.live-catalog.v1': JSON.stringify({
+        '1102': { label: '亞泥', etf: false, exchange: 'TWSE', yahoo: '1102.TW' },
+      }),
+    },
+  });
+  try {
+    assert.equal(await d.text('#ticker'), '1102');
+    assert.match(await d.text('#notice'), /目前沒有可用行情/);
+    assert.match(await d.text('#runStatus'), /待結束/);
+    assert.equal(JSON.parse(d.storage.get(E.storageKey)).active?.id, 'seed-active');
+    await d.click('#finish');
+    assert.equal(JSON.parse(d.storage.get(E.storageKey)).active, null);
+    assert.deepEqual(d.errors, []);
+    console.log('清單外代號：重新整理後保留進行中回合，可由使用者結束。');
+  } finally {
+    await d.close();
+  }
+}
+
 async function searchWorkflow() {
   const d = await domDriver();
   try {
@@ -1075,6 +1105,7 @@ async function browserDriver() {
     await loadFailureKeepsActiveWorkflow();
     await retiredActivePromptWorkflow();
     await liveCatalogPersistenceWorkflow();
+    await liveActiveRoundKeepsWorkflow();
     await txLimitWorkflow();
     await isolatedDataWorkflow();
     console.log('DOM 整合測試：設定、雙圖、練習、績效、鎖死估值、備份、CSV 與重新開啟通過。');
