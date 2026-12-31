@@ -19,32 +19,46 @@ PROBES = {
 }
 
 
+def fetch(url):
+    return subprocess.check_output(
+        ["curl", "-q", "-sSL", "--fail-with-body", "--retry", "2", "--max-time", "25", "-A", "Mozilla/5.0", url],
+        stderr=subprocess.PIPE,
+    )
+
+
+def probe_one(name, url):
+    last_error = None
+    for attempt in range(3):
+        try:
+            raw = fetch(url)
+            result = {"ok": True, "bytes": len(raw), "attempts": attempt + 1}
+            if name == "taifex_list":
+                links = re.findall(r"Daily_\d{4}_\d{2}_\d{2}\.zip", raw.decode("utf-8", "replace"))
+                result["zip_links"] = len(dict.fromkeys(links))
+                if result["zip_links"] < 1:
+                    last_error = "no zip links"
+                    continue
+            if name.startswith("yahoo_") and (b"Too Many Requests" in raw or b"Unauthorized" in raw):
+                last_error = "yahoo blocked"
+                continue
+            if name.endswith("daytrade") or name.endswith("limits"):
+                if b'"stat":"OK"' not in raw and b'"tables"' not in raw:
+                    last_error = "official payload missing tables"
+                    continue
+            return result, None
+        except subprocess.CalledProcessError as exc:
+            last_error = (exc.stderr or exc.output or b"").decode("utf-8", "replace")[-300:]
+    return {"ok": False, "detail": last_error, "attempts": 3}, name
+
+
 def main():
     results = {}
     failed = []
     for name, url in PROBES.items():
-        try:
-            raw = subprocess.check_output(
-                ["curl", "-q", "-sSL", "--fail-with-body", "--max-time", "25", "-A", "Mozilla/5.0", url],
-                stderr=subprocess.PIPE,
-            )
-            results[name] = {"ok": True, "bytes": len(raw)}
-            if name == "taifex_list":
-                links = re.findall(r"Daily_\d{4}_\d{2}_\d{2}\.zip", raw.decode("utf-8", "replace"))
-                results[name]["zip_links"] = len(dict.fromkeys(links))
-                if results[name]["zip_links"] < 1:
-                    failed.append(name)
-            if name.startswith("yahoo_") and (b"Too Many Requests" in raw or b"Unauthorized" in raw):
-                failed.append(name)
-            if name.endswith("daytrade") or name.endswith("limits"):
-                if b'"stat":"OK"' not in raw and b'"tables"' not in raw:
-                    failed.append(name)
-        except subprocess.CalledProcessError as exc:
-            results[name] = {
-                "ok": False,
-                "detail": (exc.stderr or exc.output or b"").decode("utf-8", "replace")[-300:],
-            }
-            failed.append(name)
+        result, failure = probe_one(name, url)
+        results[name] = result
+        if failure:
+            failed.append(failure)
     DATA.mkdir(exist_ok=True)
     (DATA / "source_probe.json").write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(results, ensure_ascii=False, indent=2))
