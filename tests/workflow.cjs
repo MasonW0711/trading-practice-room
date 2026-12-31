@@ -1,7 +1,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
+const { pathToFileURL, fileURLToPath } = require('node:url');
+const zlib = require('node:zlib');
 const E = require('../src/engine.js');
 const { build } = require('../src/performance.js');
 
@@ -14,7 +15,11 @@ const fileUrl = pathToFileURL(html).href;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const htmlSource = fs.readFileSync(html, 'utf8');
 E.registerStocks(JSON.parse(htmlSource.match(/<script id="stock-catalog" type="application\/json">([^<]*)<\/script>/)[1]));
-const marketData = JSON.parse(htmlSource.match(/<script id="market-data" type="application\/json">([^<]*)<\/script>/)[1]);
+const marketManifest = JSON.parse(htmlSource.match(/<script id="market-data" type="application\/json">([^<]*)<\/script>/)[1]);
+const marketData = Object.fromEntries(Object.entries(marketManifest).map(([symbol, entry]) => [
+  symbol,
+  Array.isArray(entry) ? entry : JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root, entry.file)))),
+]));
 
 function freshDrawDays(symbol, start, fixed) {
   const sessions = marketData[symbol] || [];
@@ -627,9 +632,27 @@ async function domDriver(random = .999, source = htmlSource) {
         };
         window.URL.revokeObjectURL = () => {};
         window.HTMLAnchorElement.prototype.click = function () { captured = downloads.get(this.href); };
+        window.Response = Response;
+        window.Blob = Blob;
+        window.DecompressionStream = DecompressionStream;
+        window.fetch = async input => {
+          const url = new URL(String(input), fileUrl);
+          if (url.protocol !== 'file:') return globalThis.fetch(url);
+          const file = fileURLToPath(url);
+          if (!fs.existsSync(file)) return new Response('missing', { status: 404 });
+          return new Response(fs.readFileSync(file), { status: 200 });
+        };
       },
     });
-    await sleep(40);
+    await settled();
+  };
+  const settled = async () => {
+    for (let i = 0; i < 150; i++) {
+      const body = dom?.window.document.body;
+      if (body?.dataset.ready === '1' && body.dataset.busy !== '1') return;
+      await sleep(40);
+    }
+    throw new Error('畫面尚未完成載入');
   };
   await load();
   const q = s => {
@@ -638,16 +661,23 @@ async function domDriver(random = .999, source = htmlSource) {
     return el;
   };
   return {
-    errors, click: s => q(s).click(), text: s => q(s).textContent, hidden: s => q(s).hidden,
+    errors, click: async s => { q(s).click(); await settled(); }, text: s => q(s).textContent, hidden: s => q(s).hidden,
+    coverageMismatch: symbol => {
+      const row = [...dom.window.document.querySelectorAll('#coverage tr')]
+        .find(item => item.children[0]?.textContent === symbol);
+      assert.ok(row, '涵蓋表沒有 ' + symbol);
+      return row.children[row.children.length - 2].textContent;
+    },
     disabled: s => q(s).disabled,
     key: (s, key) => q(s).dispatchEvent(new dom.window.KeyboardEvent('keydown', { key, bubbles: true })),
     attribute: (s, name) => q(s).getAttribute(name),
-    set: (s, value) => {
+    set: async (s, value) => {
       const el = q(s);
       el.focus();
       if (typeof value === 'boolean') el.checked = value;
       else el.value = value;
       el.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+      await settled();
     },
     download: async s => {
       captured = null;
@@ -673,6 +703,30 @@ async function domDriver(random = .999, source = htmlSource) {
   };
 }
 
+async function searchWorkflow() {
+  const d = await domDriver();
+  try {
+    await d.click('[data-page="practice"]');
+    await d.set('#market', 'stock');
+    assert.equal(await d.hidden('#stockSearchWrap'), false);
+    await d.set('#stockSearch', '台積');
+    assert.match(await d.text('#stockMatches'), /2330 · /);
+    await d.click('#stockMatches button');
+    assert.equal(await d.text('#ticker'), '2330');
+    await d.click('#draw');
+    assert.match(await d.text('#dataHint'), /Yahoo Finance 2330/);
+    await d.click('#finish');
+    await d.set('#stockSearch', '1101');
+    assert.match(await d.text('#stockMatches'), /即時抓取尚未啟用/);
+    await d.click('#stockMatches button');
+    assert.match(await d.text('#notice'), /即時抓取尚未啟用/);
+    assert.deepEqual(d.errors, []);
+    console.log('搜尋與清單外代號：名稱篩選、選取台積電，以及尚未啟用的即時抓取提示均通過。');
+  } finally {
+    await d.close();
+  }
+}
+
 async function isolatedDataWorkflow() {
   const real = marketData['2330'].at(-1);
   const sourceOpen = real.openCheck?.sourceOpen ?? real.rows[0][1];
@@ -690,9 +744,7 @@ async function isolatedDataWorkflow() {
       `開盤價與官方不符（來源 ${sourceOpen.toFixed(2)} 元，官方 ${officialOpen.toFixed(2)} 元）`));
     assert.match(await d.text('#planHint'), /歷史樣本不足/);
     await d.click('[data-page="settings"]');
-    const row = `#coverage tr:nth-child(${Object.keys(E.products).indexOf('2330') + 1})`;
-    assert.equal(await d.text(row + ' td:first-child'), '2330');
-    assert.equal(await d.text(row + ' td:nth-last-child(2)'), '1');
+    assert.equal(d.coverageMismatch('2330'), '1');
     assert.deepEqual(d.errors, []);
     console.log('DOM 開盤差異：練習提示與涵蓋計數一致，零歷史日期僅供一般抽取。');
     await d.click('[data-page="practice"]');
@@ -703,10 +755,7 @@ async function isolatedDataWorkflow() {
 }
 
 async function txLimitWorkflow() {
-  const payload = fs.readFileSync(html, 'utf8').match(
-    /<script id="market-data" type="application\/json">([^]*?)<\/script>/,
-  )[1];
-  const tx = JSON.parse(payload).TX;
+  const tx = marketData.TX;
   for (const entryBlocked of [true, false]) {
     const settings = { ...E.defaults(), start: entryBlocked ? 'fixed' : 'day', fixed: '12:00' };
     const candidates = tx.filter(session => {
@@ -876,6 +925,7 @@ async function browserDriver() {
   }
   if (browser) console.log('無頭瀏覽器：完整練習、備份、CSV、重新開啟與手機寬度通過。');
   else {
+    await searchWorkflow();
     await txLimitWorkflow();
     await isolatedDataWorkflow();
     console.log('DOM 整合測試：設定、雙圖、練習、績效、鎖死估值、備份、CSV 與重新開啟通過。');

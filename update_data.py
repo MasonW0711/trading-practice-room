@@ -6,6 +6,7 @@ from collections import Counter
 from contextlib import closing
 import csv
 from datetime import date, datetime, time, timedelta
+import gzip
 import hashlib
 from html import unescape
 import io
@@ -29,7 +30,8 @@ HTML_OUTPUT = ROOT / "index.html"
 HTML_ALIAS = ROOT / "手單練習室_v1_20261231.html"
 DEFAULT_HTML_DAYS = 45
 DEFAULT_DB_DAYS = 60
-HTML_SIZE_LIMIT = 20_000_000
+HTML_SIZE_LIMIT = 5_000_000
+MARKETS = DATA / "markets"
 TAIPEI = ZoneInfo("Asia/Taipei")
 NY = ZoneInfo("America/New_York")
 TAIFEX = "https://www.taifex.com.tw/cht/3/dlFutPrevious30DaysSalesData"
@@ -565,6 +567,20 @@ def prune(db, keep_days):
     return removed
 
 
+def drop_retired_stocks(db):
+    """下架代號不再保留分 K，避免資料庫與靜態檔持續變大。"""
+    removed = {}
+    for code in stock_data.RETIRED:
+        days = db.execute("SELECT COUNT(DISTINCT day) FROM sessions WHERE symbol=?", (code,)).fetchone()[0]
+        if not days:
+            continue
+        removed[code] = days
+        db.execute("DELETE FROM stock_meta WHERE symbol=?", (code,))
+        db.execute("DELETE FROM minute_bars WHERE symbol=?", (code,))
+        db.execute("DELETE FROM sessions WHERE symbol=?", (code,))
+    return removed
+
+
 def fingerprint(db):
     """用來判斷本次更新有沒有真的寫進新行情。"""
     return {
@@ -584,7 +600,7 @@ def write_html(html):
 
 def package(db, day_limit):
     data = {}
-    stocks = stock_data.catalog(db)
+    stocks = stock_data.published(db)
     references = tx_references(db, [row[0] for row in db.execute("SELECT DISTINCT day FROM sessions WHERE symbol='TX'")])
     for symbol in (*TICKS, *stocks):
         sessions = []
@@ -622,7 +638,15 @@ def package(db, day_limit):
                 sessions.append(session)
         data[symbol] = sessions
     assets = ROOT / "src"
-    encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    manifest = {}
+    for symbol, sessions in data.items():
+        if not sessions:
+            continue
+        payload = json.dumps(sessions, ensure_ascii=False, separators=(",", ":")).encode()
+        blob = gzip.compress(payload, compresslevel=9, mtime=0)
+        manifest[symbol] = dict(file=f"data/markets/{symbol}.json.gz",
+                                sha256=hashlib.sha256(blob).hexdigest(), sessions=len(sessions))
+    encoded = json.dumps(manifest, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     template = (assets / "index.html").read_text(encoding="utf-8")
     stock_json = json.dumps(stocks, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     for marker, replacement in {
@@ -638,6 +662,32 @@ def package(db, day_limit):
             raise ValueError(f"打包標記異常：{marker}")
         template = template.replace(marker, replacement, 1)
     return data, template.encode()
+
+
+def write_markets(data):
+    MARKETS.mkdir(parents=True, exist_ok=True)
+    keep = set()
+    for symbol, sessions in data.items():
+        if not sessions:
+            continue
+        payload = json.dumps(sessions, ensure_ascii=False, separators=(",", ":")).encode()
+        blob = gzip.compress(payload, compresslevel=9, mtime=0)
+        name = f"{symbol}.json.gz"
+        atomic(MARKETS / name, blob)
+        keep.add(name)
+    for path in MARKETS.glob("*.json.gz"):
+        if path.name not in keep:
+            path.unlink()
+
+
+def markets_digest():
+    if not MARKETS.is_dir():
+        return None
+    digest = hashlib.sha256()
+    for path in sorted(MARKETS.glob("*.json.gz")):
+        digest.update(path.name.encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
 
 
 def quality(sessions, stock=False):
@@ -827,6 +877,7 @@ def main(argv=None):
     db_path = DATA / "market.sqlite3"
     before_db = file_digest(db_path)
     before_html = file_digest(HTML_OUTPUT)
+    before_markets = markets_digest()
     connect = f"file:{db_path}?mode=ro" if args.build_only else str(db_path)
     with closing(sqlite3.connect(connect, uri=args.build_only, timeout=30)) as db:
         db.execute("PRAGMA foreign_keys=ON")
@@ -848,6 +899,10 @@ def main(argv=None):
             if rewritten_stock_bars:
                 warnings.append(f"台股開盤核對修正了 {rewritten_stock_bars} 根既有分鐘 K")
             pruned = prune(db, args.db_days)
+            with db:
+                retired = drop_retired_stocks(db)
+            if retired:
+                pruned = {**pruned, **{f"retired:{code}": days for code, days in retired.items()}}
             if pruned:
                 db.execute("VACUUM")
         else:
@@ -863,7 +918,7 @@ def main(argv=None):
             if len(html) <= HTML_SIZE_LIMIT or day_limit == 1:
                 break
             day_limit = max(1, day_limit * 4 // 5)
-        stocks = stock_data.catalog(db)
+        stocks = stock_data.published(db)
         report = {s: dict(source=SOURCES.get(s) or
                           (f"Yahoo Finance {stocks[s]['yahoo']}" if stocks[s]["yahoo"] else "Yahoo Finance 待確認代號"),
                           **quality(sessions, stock=s in stocks)) for s, sessions in data.items()}
@@ -875,6 +930,7 @@ def main(argv=None):
                             limit_sessions=sum("limits" in s for s in data["TX"]))
         totals = dict(db.execute("SELECT symbol, COUNT(DISTINCT day) FROM sessions GROUP BY symbol"))
         write_html(html)
+        write_markets(data)
         summary = dict(
             html_bytes=len(html), html_days_limit=day_limit, database_days=totals,
             db_days_limit=args.db_days, pruned_days=pruned, symbols=report,
@@ -888,7 +944,8 @@ def main(argv=None):
             failed, yahoo_download, stock_download, warnings)
         after_db = file_digest(db_path)
         after_html = hashlib.sha256(html).hexdigest()
-        content_changed = before_db != after_db or before_html != after_html or before != after
+        content_changed = (before_db != after_db or before_html != after_html or before != after
+                           or before_markets != markets_digest())
         status.update(
             changed=bool(content_changed),
             fetch_ok=bool(fetch_ok),

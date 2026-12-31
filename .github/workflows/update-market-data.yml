@@ -82,7 +82,7 @@ jobs:
           echo "changed=$(cat data/changed.flag | tr -d '\n')" >> "$GITHUB_OUTPUT"
           echo "fetch_ok=true" >> "$GITHUB_OUTPUT"
           mkdir -p /tmp/market-data
-          cp -a index.html data/market.sqlite3 data/coverage.json data/stock_download.json /tmp/market-data/ || true
+          cp -a index.html data/market.sqlite3 data/coverage.json data/stock_download.json data/markets /tmp/market-data/ || true
           cp data/ci_status.json data/changed.flag /tmp/market-data/
 
       - name: Run unit tests
@@ -97,9 +97,11 @@ jobs:
           set -euo pipefail
           cp data/market.sqlite3 /tmp/market.sqlite3.before
           cp index.html /tmp/index.html.before
+          cp -a data/markets /tmp/markets.before
           python3 -B update_data.py --build-only --db-days 60 --html-days 45
           cmp data/market.sqlite3 /tmp/market.sqlite3.before
           cmp index.html /tmp/index.html.before
+          diff -rq data/markets /tmp/markets.before
 
       - name: Upload coverage summary
         if: always()
@@ -125,6 +127,7 @@ jobs:
             data/market.sqlite3
             data/coverage.json
             data/stock_download.json
+            data/markets
             data/ci_status.json
             data/changed.flag
 
@@ -158,6 +161,8 @@ jobs:
           if [ -f incoming/data/stock_download.json ]; then
             cp incoming/data/stock_download.json data/stock_download.json
           fi
+          rm -rf data/markets
+          cp -a incoming/data/markets data/markets
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -169,6 +174,7 @@ jobs:
             data/stock_download.json
           )
           git add -- "${ALLOWED[@]}"
+          git add -- data/markets
           mapfile -t staged < <(git diff --cached --name-only)
           if [ "${#staged[@]}" -eq 0 ]; then
             echo "暫存區沒有差異，略過 commit"
@@ -179,6 +185,7 @@ jobs:
             for allowed in "${ALLOWED[@]}"; do
               if [ "$path" = "$allowed" ]; then ok=1; break; fi
             done
+            if [[ "$path" == data/markets/*.json.gz ]]; then ok=1; fi
             if [ "$ok" -ne 1 ]; then
               echo "拒絕推送非資料檔：$path"
               exit 1
@@ -186,8 +193,8 @@ jobs:
           done
 
           SIZE=$(wc -c < index.html)
-          if [ "$SIZE" -ge 20000000 ]; then
-            echo "index.html 超過 20MB（$SIZE），中止推送"
+          if [ "$SIZE" -ge 5000000 ]; then
+            echo "index.html 超過 5MB（$SIZE），中止推送"
             exit 1
           fi
 

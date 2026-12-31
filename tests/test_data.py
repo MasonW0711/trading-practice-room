@@ -2,6 +2,8 @@ import csv
 from base64 import b64decode
 from contextlib import closing
 from datetime import date, datetime, time
+import gzip
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -279,13 +281,20 @@ class DataTests(unittest.TestCase):
         self.assertLess(path.stat().st_size, app.HTML_SIZE_LIMIT)
         self.assertNotRegex(content, r'''(?i)\b(?:src|href|srcset|poster|action)\s*=\s*["']?(?:https?:)?//''')
         self.assertNotRegex(content, r"(?i)@import\b|\burl\([^)]*(?:https?:)?//")
-        self.assertNotRegex(content, r"\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\s*\(")
-        self.assertIn("connect-src 'none'", content)
-        data = json.loads(re.search(r'<script id="market-data" type="application/json">(.+?)</script>', content).group(1))
+        self.assertNotRegex(content, r"\b(?:XMLHttpRequest|WebSocket|EventSource|sendBeacon)\s*\(")
+        self.assertIn("connect-src 'self'", content)
+        self.assertLess(path.stat().st_size, 5_000_000)
+        manifest = json.loads(re.search(r'<script id="market-data" type="application/json">(.+?)</script>', content).group(1))
+        data = {}
+        for symbol, entry in manifest.items():
+            blob = (app.ROOT / entry["file"]).read_bytes()
+            self.assertEqual(hashlib.sha256(blob).hexdigest(), entry["sha256"])
+            data[symbol] = json.loads(gzip.decompress(blob))
+            self.assertEqual(len(data[symbol]), entry["sessions"])
         with closing(sqlite3.connect(app.DATA / "market.sqlite3")) as db:
             self.assertEqual(db.execute("PRAGMA quick_check").fetchone()[0], "ok")
             rebuilt_data, rebuilt_html = app.package(db, report["html_days_limit"])
-            self.assertEqual(data, rebuilt_data)
+            self.assertEqual({symbol: sessions for symbol, sessions in rebuilt_data.items() if sessions}, data)
             self.assertEqual(path.read_bytes(), rebuilt_html)
             if app.HTML_ALIAS.is_file():
                 self.assertEqual(app.HTML_ALIAS.read_bytes(), rebuilt_html)

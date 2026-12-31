@@ -13,14 +13,27 @@ from zoneinfo import ZoneInfo
 TAIPEI = ZoneInfo("Asia/Taipei")
 SECTION = "台股日盤"
 CLOSING_CALL_MINUTES = 5
+# 預設清單：成交與關注度較高的權值／金融／航運／電子股、常見 ETF，以及既有上櫃測試標的。
 DEFAULTS = {
-    "0050": ("元大台灣50", "TW"), "00935": ("野村臺灣新科技50", "TW"),
+    "0050": ("元大台灣50", "TW"), "0056": ("元大高股息", "TW"), "006208": ("富邦台50", "TW"),
+    "00878": ("國泰永續高股息", "TW"), "00919": ("群益台灣精選高息", "TW"),
     "2330": ("台積電", "TW"), "2317": ("鴻海", "TW"), "2454": ("聯發科", "TW"),
-    "2308": ("台達電", "TW"), "2382": ("廣達", "TW"), "1101": ("台泥", "TW"),
-    "2618": ("長榮航", "TW"), "2884": ("玉山金", "TW"), "3036": ("文曄", "TW"),
-    "3231": ("緯創", "TW"), "6239": ("力成", "TW"), "6278": ("台表科", "TW"),
-    "2303": ("聯電", "TW"), "2603": ("長榮", "TW"), "6488": ("環球晶", "TWO"),
-    "8299": ("群聯", "TWO"),
+    "2308": ("台達電", "TW"), "2382": ("廣達", "TW"), "2303": ("聯電", "TW"),
+    "3711": ("日月光投控", "TW"), "2357": ("華碩", "TW"), "3008": ("大立光", "TW"),
+    "3034": ("聯詠", "TW"), "2379": ("瑞昱", "TW"), "6669": ("緯穎", "TW"),
+    "3017": ("奇鋐", "TW"), "2345": ("智邦", "TW"), "2412": ("中華電", "TW"),
+    "2880": ("華南金", "TW"), "2881": ("富邦金", "TW"), "2882": ("國泰金", "TW"),
+    "2884": ("玉山金", "TW"), "2886": ("兆豐金", "TW"), "2891": ("中信金", "TW"),
+    "2892": ("第一金", "TW"), "2603": ("長榮", "TW"), "2609": ("陽明", "TW"),
+    "2615": ("萬海", "TW"), "1301": ("台塑", "TW"), "1303": ("南亞", "TW"),
+    "2002": ("中鋼", "TW"), "2207": ("和泰車", "TW"), "2395": ("研華", "TW"),
+    "2912": ("統一超", "TW"), "3045": ("台灣大", "TW"), "6505": ("台塑化", "TW"),
+    "6488": ("環球晶", "TWO"), "8299": ("群聯", "TWO"),
+}
+# 舊版預設清單裡、已從公開練習清單拿掉的代號。本機舊紀錄仍可對上這些商品。
+RETIRED = {
+    "00935": ("野村臺灣新科技50", "TW"), "1101": ("台泥", "TW"), "2618": ("長榮航", "TW"),
+    "3036": ("文曄", "TW"), "3231": ("緯創", "TW"), "6239": ("力成", "TW"), "6278": ("台表科", "TW"),
 }
 CODE = re.compile(r"([1-9]\d{3}|00\d{2,3})(?:\.(TW|TWO))?")
 YAHOO_FILE = re.compile(r"Yahoo_(\d+)\.(TW|TWO)_(\d+)_(\d+)_(query[12])_[0-9a-f]+\.json")
@@ -67,10 +80,33 @@ def catalog(db):
             for code, label, suffix in db.execute("SELECT symbol,label,suffix FROM stock_catalog ORDER BY rowid")}
 
 
+def published(db):
+    """公開網頁清單以 DEFAULTS 為準，另外保留 --stock 追加、且不在下架名單的代號。"""
+    saved = catalog(db)
+    result = {}
+    for code, (label, suffix) in DEFAULTS.items():
+        info = saved.get(code) or {}
+        result[code] = dict(label=info.get("label") or label, etf=code.startswith("00"),
+                            exchange={"TW": "TWSE", "TWO": "TPEx"}[suffix], yahoo=f"{code}.{suffix}")
+    for code, info in saved.items():
+        if code not in result and code not in RETIRED:
+            result[code] = info
+    return result
+
+
 def register(db, values):
     with db:
-        db.executemany("INSERT OR IGNORE INTO stock_catalog VALUES (?,?,?)",
-                       ((code, label, suffix) for code, (label, suffix) in DEFAULTS.items()))
+        for code, (label, suffix) in DEFAULTS.items():
+            db.execute(
+                "INSERT INTO stock_catalog VALUES (?,?,?) ON CONFLICT(symbol) DO UPDATE SET "
+                "label=CASE WHEN stock_catalog.label=stock_catalog.symbol THEN excluded.label ELSE stock_catalog.label END, "
+                "suffix=excluded.suffix",
+                (code, label, suffix),
+            )
+        keep = set(DEFAULTS)
+        for (code,) in db.execute("SELECT symbol FROM stock_catalog"):
+            if code not in RETIRED:
+                keep.add(code)
         for value in values:
             code, suffix = requested(value)
             existing = db.execute("SELECT suffix FROM stock_catalog WHERE symbol=?", (code,)).fetchone()
@@ -79,6 +115,11 @@ def register(db, values):
             db.execute("INSERT OR IGNORE INTO stock_catalog VALUES (?,?,?)", (code, code, suffix or ""))
             if suffix:
                 db.execute("UPDATE stock_catalog SET suffix=? WHERE symbol=? AND suffix=''", (suffix, code))
+            keep.add(code)
+        for (code,) in db.execute("SELECT symbol FROM stock_catalog").fetchall():
+            if code not in keep:
+                db.execute("DELETE FROM stock_catalog WHERE symbol=?", (code,))
+        return keep
 
 
 def windows(now):
