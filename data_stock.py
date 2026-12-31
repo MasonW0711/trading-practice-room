@@ -91,9 +91,12 @@ def windows(now):
         end = start
 
 
-def fetch(url):
-    return subprocess.run(["curl", "-q", "-sSL", "--fail-with-body", "--max-time", "12",
-                           "-A", "Mozilla/5.0", url], capture_output=True)
+def fetch(url, timeout=12, retries=0):
+    command = ["curl", "-q", "-sSL", "--fail-with-body", "--max-time", str(timeout), "-A", "Mozilla/5.0"]
+    if retries:
+        command += ["--retry", str(retries), "--retry-delay", "2", "--retry-all-errors"]
+    command.append(url)
+    return subprocess.run(command, capture_output=True)
 
 
 def yahoo_bars(raw, code, suffix, window):
@@ -280,16 +283,29 @@ def download(raw_dir, db, now, atomic):
                     cached = False
                 if cached:
                     continue
-                response = fetch(url)
-                raw = response.stdout
-                try:
-                    usable = not response.returncode and official_rows(raw, source, feed, day.isoformat(), symbols) is not None
-                except (ValueError, KeyError, TypeError, IndexError):
-                    usable = False
-                save_response(path, raw, atomic)
+                usable = False
+                detail = "官方回應無符合該查詢日的資料或欄位"
+                raw = b""
+                # 櫃買日行情約 2MB，尖峰時 45 秒仍會截斷；拉長逾時並重試，壞檔不寫成快取。
+                timeout = 180 if (source, feed) == ("tpex", "daily") else 45
+                for attempt in range(4):
+                    response = fetch(url, timeout=timeout, retries=2)
+                    raw = response.stdout
+                    try:
+                        usable = (not response.returncode
+                                  and official_rows(raw, source, feed, day.isoformat(), symbols) is not None)
+                    except (ValueError, KeyError, TypeError, IndexError, json.JSONDecodeError):
+                        usable = False
+                    detail = response.stderr.decode(errors="replace").strip() or (
+                        None if usable else "官方回應無符合該查詢日的資料或欄位"
+                    )
+                    if usable:
+                        break
+                    pacing.sleep(3.1)
+                if usable:
+                    save_response(path, raw, atomic)
                 result.append(dict(url=url, file=path.name, status="ok" if usable else "unavailable",
-                                   bytes=len(raw), detail=response.stderr.decode(errors="replace").strip() or
-                                   (None if usable else "官方回應無符合該查詢日的資料或欄位")))
+                                   bytes=len(raw), detail=detail))
                 pacing.sleep(3.1)
         return result
 
@@ -332,11 +348,12 @@ def metadata(code, suffix, day, official, has_auction):
     if source == "twse":
         bounds = official.get((source, "limits"), {}).get(day, {}).get(code, {})
         bound_source = SOURCES[source]["limits"]
-    elif day in daily:
+    elif source == "tpex":
         twse_days = official.get(("twse", "daily"), {})
         previous_days = [known for known in daily.keys() | twse_days.keys() if known < day]
         reference_day = max(previous_days, default=None)
-        if reference_day:
+        # 櫃買漲跌停來自前一交易日的次日欄。前一日日行情缺失時，不可改用更早一天。
+        if reference_day in daily:
             bounds = daily.get(reference_day, {}).get(code, {}).get("nextLimits", {})
         bound_source = f'{SOURCES[source]["daily"]} 次日欄'
     up, reference, down = (bounds.get(k) for k in ("up", "reference", "down"))
@@ -369,6 +386,7 @@ def import_stocks(db, raw_dir):
                 if minute not in rows or row[5] or rows[minute][5] == 0:
                     rows[minute] = [*row, path.name] if minute == first else row
 
+    rewritten = 0
     with db:
         db.execute("DELETE FROM minute_bars AS bar WHERE EXISTS (SELECT 1 FROM sessions AS session "
                    "WHERE session.symbol=bar.symbol AND session.id=bar.session AND session.section=? "
@@ -425,17 +443,45 @@ def import_stocks(db, raw_dir):
                 )
                 if not kept:
                     del rows[minute]
-            db.execute("DELETE FROM minute_bars WHERE symbol=? AND session=? AND volume=0", (code, key))
             if not rows and existing_first is None:
                 continue
+            db.execute("DELETE FROM minute_bars WHERE symbol=? AND session=? AND volume=0", (code, key))
             db.execute("UPDATE stock_catalog SET suffix=?, label=CASE WHEN ? IS NULL THEN label ELSE ? END "
                        "WHERE symbol=?", (suffix, record.get("label"), record.get("label"), code))
             db.execute("INSERT OR IGNORE INTO sessions VALUES (?,?,?,?,?,?,?,?)",
                        (code, key, day, SECTION, start, end, "", f"Yahoo Finance {code}.{suffix}"))
-            db.executemany("INSERT OR REPLACE INTO minute_bars VALUES (?,?,?,?,?,?,?,?)",
-                           ((code, key, *row[:6]) for row in rows.values()))
+            existing = {row[0]: row[1:] for row in db.execute(
+                "SELECT minute,open,high,low,close,volume FROM minute_bars WHERE symbol=? AND session=?",
+                (code, key))}
+            for minute, row in rows.items():
+                values = tuple(row[:6])
+                previous = existing.get(minute)
+                if previous is None:
+                    db.execute("INSERT INTO minute_bars VALUES (?,?,?,?,?,?,?,?)", (code, key, *values))
+                elif tuple(previous) != values and (minute == start or previous[4] == 0):
+                    # 只修正開盤核對用的那一根；其餘既有分鐘不覆蓋。
+                    db.execute("UPDATE minute_bars SET open=?, high=?, low=?, close=?, volume=? "
+                               "WHERE symbol=? AND session=? AND minute=?",
+                               (*values[1:], code, key, minute))
+                    rewritten += 1
+            previous_meta = db.execute(
+                "SELECT metadata FROM stock_meta WHERE symbol=? AND session=?", (code, key)
+            ).fetchone()
+            # 當日官方日行情沒抓到時，保留已核對過的漲跌停與收盤資料。
+            if previous_meta and day not in daily:
+                old = json.loads(previous_meta[0])
+                for field in ("limits", "dayTrade", "dayTradeSource", "shortAllowed",
+                              "officialDayVolume", "closeAuction", "openCheck"):
+                    if field in old:
+                        details[field] = old[field]
+            elif previous_meta and "limits" not in details:
+                old = json.loads(previous_meta[0])
+                if "limits" in old:
+                    details["limits"] = old["limits"]
             db.execute("INSERT INTO stock_meta VALUES (?,?,?) ON CONFLICT(symbol,session) "
-                       "DO UPDATE SET metadata=excluded.metadata", (code, key, json.dumps(details, ensure_ascii=False)))
+                       "DO UPDATE SET metadata=excluded.metadata",
+                       (code, key, json.dumps(details, ensure_ascii=False)))
         db.execute("DELETE FROM sessions AS session WHERE session.section=? AND NOT EXISTS ("
                    "SELECT 1 FROM minute_bars AS bar WHERE bar.symbol=session.symbol AND bar.session=session.id)",
                    (SECTION,))
+    return rewritten

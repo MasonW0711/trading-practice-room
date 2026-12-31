@@ -32,6 +32,133 @@ class DataTests(unittest.TestCase):
         self.assertEqual(app.aggregate_tx(ticks, paths), [[1, 100, 230, 99, 100, 20]])
         self.assertEqual(bytes(paths[1]), bytes([0, 0, 3, 132, 2, 0, 133, 2, 57, 2]))
 
+    def test_prune_keeps_recent_days_only(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.executescript(app.SCHEMA)
+            rows = []
+            for offset, day in enumerate(("2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04")):
+                key = f"{day}/電子盤"
+                rows.append(("NQ", key, day, "電子盤", 100 + offset, 200 + offset, "", "test"))
+                db.execute("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?)", rows[-1])
+                db.execute("INSERT INTO minute_bars VALUES (?,?,?,?,?,?,?,?)",
+                           ("NQ", key, 100 + offset, 1, 1, 1, 1, 1))
+            removed = app.prune(db, 2)
+            self.assertEqual(removed, {"NQ": 2})
+            self.assertEqual(
+                [row[0] for row in db.execute("SELECT day FROM sessions ORDER BY day")],
+                ["2026-01-03", "2026-01-04"],
+            )
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM minute_bars").fetchone()[0], 2)
+
+    def test_prune_keeps_settlement_before_earliest_tx_day(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.executescript(app.SCHEMA)
+            for day, section in (("2026-11-19", "日盤"), ("2026-11-20", "日盤"), ("2026-11-23", "日盤")):
+                key = f"{day}/{section}"
+                db.execute("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?)",
+                           ("TX", key, day, section, 1, 2, "202612", "test"))
+                db.execute("INSERT INTO minute_bars VALUES (?,?,?,?,?,?,?,?)",
+                           ("TX", key, 1, 1, 1, 1, 1, 1))
+            for day in ("2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20"):
+                db.execute("INSERT INTO tx_settlements VALUES (?,?,?,?)", (day, "202612", 100, 1))
+            app.prune(db, 2)
+            kept = [row[0] for row in db.execute("SELECT DISTINCT day FROM sessions WHERE symbol='TX' ORDER BY day")]
+            self.assertEqual(kept, ["2026-11-20", "2026-11-23"])
+            settlements = [row[0] for row in db.execute("SELECT day FROM tx_settlements ORDER BY day")]
+            self.assertEqual(settlements, ["2026-11-19", "2026-11-20"])
+            self.assertNotIn("2026-11-17", settlements)
+
+    def test_import_raw_does_not_rewrite_existing_minutes(self):
+        with TemporaryDirectory() as directory:
+            raw = Path(directory)
+            (raw / "Yahoo_NQ_keep.json").write_bytes(b"{}")
+            batches = [("2026-12-01", "電子盤", 10, 11, "", [[10, 9, 9, 9, 9, 9], [11, 3, 4, 2, 3, 3]])]
+            with closing(sqlite3.connect(":memory:")) as db:
+                db.executescript(app.SCHEMA)
+                db.execute("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?)",
+                           ("NQ", "2026-12-01/電子盤", "2026-12-01", "電子盤", 10, 10, "", "old"))
+                db.execute("INSERT INTO minute_bars VALUES (?,?,?,?,?,?,?,?)",
+                           ("NQ", "2026-12-01/電子盤", 10, 1, 2, 0.5, 1.5, 9))
+                with patch.object(app, "RAW", raw), patch.object(app, "yahoo_sessions", return_value=batches):
+                    self.assertEqual(app.import_raw(db), [])
+                row = db.execute(
+                    "SELECT open, high, low, close, volume FROM minute_bars WHERE minute=10"
+                ).fetchone()
+                self.assertEqual(row, (1, 2, 0.5, 1.5, 9))
+                added = db.execute(
+                    "SELECT open, close FROM minute_bars WHERE minute=11"
+                ).fetchone()
+                self.assertEqual(added, (3, 3))
+
+    def test_official_timeout_marks_affected_stocks_and_blocks_commit(self):
+        stock_download = {
+            "yahoo": {"6488": [[{"status": "ok"}]], "2330": [[{"status": "ok"}]]},
+            "official": {
+                "twse": [{"file": "twse_daily_2026-12-30.json", "status": "ok", "detail": None}],
+                "tpex": [{"file": "tpex_daily_2026-12-30.json", "status": "unavailable",
+                          "detail": "curl: (28) Operation timed out", "bytes": 48192}],
+            },
+        }
+        failed = app.failed_sources({}, stock_download, [])
+        self.assertIn("6488", failed)
+        self.assertIn("8299", failed)
+        self.assertNotIn("2330", failed)
+        self.assertTrue(app.severe_fetch_failure(failed, {"symbols": {
+            symbol: {"fallback": {"status": "ok"}} for symbol in app.YAHOO_SYMBOLS
+        }}, stock_download, []))
+        older = {
+            "yahoo": {"6488": [[{"status": "ok"}]], "2330": [[{"status": "ok"}]]},
+            "official": {
+                "twse": [
+                    {"file": "twse_daily_2026-12-23.json", "status": "unavailable",
+                     "detail": "curl: (6) Could not resolve host: www.twse.com.tw", "bytes": 0},
+                    {"file": "twse_daily_2026-12-30.json", "status": "ok", "detail": None},
+                ],
+                "tpex": [{"file": "tpex_daily_2026-12-23.json", "status": "ok", "detail": None},
+                         {"file": "tpex_daily_2026-12-30.json", "status": "ok", "detail": None}],
+            },
+        }
+        older_failed = app.failed_sources({}, older, [])
+        self.assertIn("2330", older_failed)
+        self.assertFalse(app.severe_fetch_failure(older_failed, {"symbols": {
+            symbol: {"fallback": {"status": "ok"}} for symbol in app.YAHOO_SYMBOLS
+        }}, older, []))
+        previous_tpex = {
+            "yahoo": {"6488": [[{"status": "ok"}]], "2330": [[{"status": "ok"}]]},
+            "official": {
+                "twse": [{"file": "twse_daily_2026-12-30.json", "status": "ok", "detail": None},
+                         {"file": "twse_daily_2026-12-31.json", "status": "ok", "detail": None}],
+                "tpex": [{"file": "tpex_daily_2026-12-30.json", "status": "unavailable",
+                          "detail": "curl: (22) The requested URL returned error: 525", "bytes": 0},
+                         {"file": "tpex_daily_2026-12-31.json", "status": "ok", "detail": None}],
+            },
+        }
+        previous_failed = app.failed_sources({}, previous_tpex, [])
+        self.assertIn("6488", previous_failed)
+        self.assertTrue(app.severe_fetch_failure(previous_failed, {"symbols": {
+            symbol: {"fallback": {"status": "ok"}} for symbol in app.YAHOO_SYMBOLS
+        }}, previous_tpex, []))
+
+    def test_build_only_does_not_change_database(self):
+        db_path = app.DATA / "market.sqlite3"
+        before = db_path.read_bytes()
+        app.main(["--build-only"])
+        self.assertEqual(db_path.read_bytes(), before)
+
+    def test_build_only_keeps_prior_fetch_status(self):
+        status_path = app.DATA / "ci_status.json"
+        previous = status_path.read_text(encoding="utf-8") if status_path.exists() else None
+        try:
+            status_path.write_text(json.dumps({"failed_symbols": ["6488"], "fetch_ok": True}), encoding="utf-8")
+            app.main(["--build-only"])
+            kept = json.loads(status_path.read_text(encoding="utf-8"))
+            self.assertEqual(kept["failed_symbols"], ["6488"])
+        finally:
+            if previous is None:
+                status_path.unlink(missing_ok=True)
+            else:
+                status_path.write_text(previous, encoding="utf-8")
+
     def test_tx_official_archive_and_roll(self):
         self.require_raw("Daily_2026_12_16.zip", "Daily_2026_12_17.zip")
         file = app.RAW / "Daily_2026_12_16.zip"
@@ -142,12 +269,14 @@ class DataTests(unittest.TestCase):
 
     def test_offline_bundle_matches_database_and_report(self):
         report = json.loads((app.DATA / "coverage.json").read_text())
-        path = app.ROOT / "index.html"
+        path = app.HTML_OUTPUT
         if not path.is_file():
-            path = app.ROOT / "手單練習室_v1_20261231.html"
+            path = app.HTML_ALIAS
+        if not path.is_file():
+            self.skipTest("缺少打包成品 index.html")
         content = path.read_text(encoding="utf-8")
         self.assertEqual(path.stat().st_size, report["html_bytes"])
-        self.assertLess(path.stat().st_size, 20_000_000)
+        self.assertLess(path.stat().st_size, app.HTML_SIZE_LIMIT)
         self.assertNotRegex(content, r'''(?i)\b(?:src|href|srcset|poster|action)\s*=\s*["']?(?:https?:)?//''')
         self.assertNotRegex(content, r"(?i)@import\b|\burl\([^)]*(?:https?:)?//")
         self.assertNotRegex(content, r"\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\s*\(")
@@ -158,6 +287,8 @@ class DataTests(unittest.TestCase):
             rebuilt_data, rebuilt_html = app.package(db, report["html_days_limit"])
             self.assertEqual(data, rebuilt_data)
             self.assertEqual(path.read_bytes(), rebuilt_html)
+            if app.HTML_ALIAS.is_file():
+                self.assertEqual(app.HTML_ALIAS.read_bytes(), rebuilt_html)
         for symbol, sessions in data.items():
             self.assertTrue(sessions)
             for field, value in app.quality(sessions, stock=symbol not in app.TICKS).items():

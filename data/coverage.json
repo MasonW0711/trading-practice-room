@@ -26,6 +26,8 @@
     "NQ": 7,
     "TX": 30
   },
+  "db_days_limit": 60,
+  "pruned_days": {},
   "symbols": {
     "NQ": {
       "source": "Yahoo Finance NQ=F",

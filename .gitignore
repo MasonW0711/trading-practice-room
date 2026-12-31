@@ -1,4 +1,7 @@
 data/raw/
+data/ci_status.json
+data/source_probe.json
+data/changed.flag
 tmp/
 __pycache__/
 *.pyc

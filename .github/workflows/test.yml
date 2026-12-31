@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - cursor/redesign-practice-ui-2626
+      - cursor/auto-update-market-data-2626
 
 permissions:
   contents: read
@@ -33,5 +34,5 @@ jobs:
         run: node tests/workflow.cjs
       - name: 成品必須對得上資料庫
         run: |
-          python3 -B update_data.py --build-only
+          python3 -B update_data.py --build-only --db-days 60 --html-days 45
           git diff --exit-code -- index.html data/coverage.json data/market.sqlite3
