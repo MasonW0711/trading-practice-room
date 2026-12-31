@@ -125,19 +125,12 @@ async function workflow(d) {
   await click('#next');
   assert.notEqual(await text('#displayClock'), paused);
 
-  await set('#reason', '開盤區間未確認，先觀望。');
   await click('#observe');
   assert.match(await text('#progressText'), /出手 0／100 · 觀望 1/);
   await click('#long');
-  assert.match(await text('#notice'), /進場想法|理由/);
-  assert.match(await text('#orderFeedback'), /進場想法|理由/);
-  assert.match(await text('#orderFieldHint'), /進場想法|理由/);
-  await click('#methodButtons button');
-  await set('#reason', '區間突破後順勢拉回，守住均線。');
-  await click('#long');
   assert.match(await text('#orderState'), /進場待成交/);
   assert.match(await text('#orderFeedback'), /已送出買單|下一根/);
-  assert.match(await text('#notice'), /所需保證金超過餘額/);
+  assert.match(await text('#notice'), /所需保證金超過餘額|理由可事後補填/);
   assert.equal(await d.hidden('#pendingNext'), false);
   await d.reload();
   assert.match(await text('#orderState'), /進場待成交/);
@@ -148,6 +141,12 @@ async function workflow(d) {
   assert.match(await text('#orderState'), /持多單/);
   assert.match(await text('#runStatus'), /已暫停/);
   if (d.screenshot) await d.screenshot();
+  assert.equal(await d.hidden('#reasonEditor'), false);
+  assert.match(await text('#position'), /目前理由：未填/);
+  await click('#reasonChips button'); // 突破
+  await set('#reasonEdit', '區間突破後順勢拉回，守住均線。');
+  await click('#saveReason');
+  assert.match(await text('#orderFeedback'), /已更新理由/);
   await click('#next');
   await click('#flatten');
   assert.match(await text('#orderState'), /平倉待成交/);
@@ -159,7 +158,7 @@ async function workflow(d) {
   assert.match(await text('#sample'), /NQ 出手 1／100 · 觀望 1 · 樣本不足/);
   assert.match(await text('#pnl'), /先停損.*先停利/);
   assert.match(await text('#reviewCards'), /至少一口手動 100%/);
-  assert.match(await text('#reviewCards'), /順勢拉回/);
+  assert.match(await text('#reviewCards'), /突破/);
   assert.match(await text('#records'), /回合未揭露/);
   const unrevealed = await d.download('#quickExport');
   assert.doesNotMatch(unrevealed, /\d{4}-\d\d-\d\d|"minute":/);
@@ -178,8 +177,8 @@ async function workflow(d) {
   assert.match(await text('#performanceTrades'), /NQ · 做多.*手動.*MAE.*MFE.*展開分口/);
   assert.doesNotMatch(await text('#performanceTrades'), /\d{4}-\d\d-\d\d/);
   assert.match(await text('#performanceTrades details'), /第 1 口.*第 2 口/);
-  await set('#performanceMethod', '順勢拉回');
-  assert.match(await text('#performanceGroups'), /NQ · 順勢拉回/);
+  await set('#performanceMethod', '突破');
+  assert.match(await text('#performanceGroups'), /NQ · 突破/);
   assert.match(await text('#performanceGroups'), /每口 · 淨 · USD.*淨 R 期望值/);
   const maskedReport = await d.download('#performanceExport');
   assert.match(maskedReport, /期初本金.*MAE點數時間 UTC.*MFE金額時間 UTC/);
@@ -190,7 +189,6 @@ async function workflow(d) {
   assert.match(await text('#exchangeTime'), /\d{4}-\d{2}-\d{2}/);
   const firstDay = (await text('#exchangeTime')).slice(0, 10);
   await click('#draw');
-  await click('#methodButtons button');
   await set('#reason', '提前結束測試，取消尚未成交的進場。');
   await click('#short');
   assert.match(await text('#orderState'), /進場待成交/);
@@ -273,7 +271,6 @@ async function workflow(d) {
   await click('#atmForm button[type="submit"]');
   await click('[data-page="practice"]');
   await click('#draw');
-  await click('#methodButtons button');
   await set('#reason', '檢查台幣帳戶兩個 1 分 K 情境。');
   await click('#long');
   await click('#next');
@@ -312,7 +309,6 @@ async function workflow(d) {
   await click('[data-page="practice"]');
   await click('#draw');
   assert.match(await text('#dataHint'), /使用者匯入 CSV/);
-  await click('#methodButtons button');
   await set('#reason', '檢查提前結束時另一情境仍持倉。');
   await click('#long');
   await click('#next');
@@ -361,7 +357,6 @@ async function txTrialWorkflow(d) {
   assert.equal(await text('#displayClock'), '08:46');
   assert.match(await text('#dataHint'), /使用者匯入 CSV/);
   assert.match(await text('#planHint'), /歷史樣本不足.*試用/);
-  await click('#methodButtons button');
   await set('#reason', '反轉失敗，測試空單進場。');
   await click('#short');
   assert.match(await text('#orderState'), /進場待成交/);
@@ -458,7 +453,6 @@ async function stockWorkflow(d) {
   await click('#draw');
   assert.match(await text('#dataHint'), /使用者匯入 CSV/);
   assert.match(await text('#orderRisk'), /名目成交額 200,000 TWD.*帳戶餘額 350,000 TWD/);
-  await click('#methodButtons button');
   await set('#reason', '測試台股分張當沖與收盤競價。');
   await click('#short');
   await click('#next');
@@ -541,7 +535,6 @@ async function realStockTrade(d) {
   await until(async () => /5K/.test(await text('#chartALabel')) && /1K/.test(await text('#chartBLabel')) &&
     /收/.test(await text('#chartAPrice')), '台股雙圖');
   if (d.screenshot) await d.screenshot('台股雙圖');
-  await click('#methodButtons button');
   await set('#reason', '真實台積電內嵌行情，驗證次根開盤進出場。');
   await click('#long');
   assert.match(await text('#orderState'), /進場待成交/);
@@ -962,21 +955,22 @@ async function freshOrderFeedbackWorkflow() {
     const stored = JSON.parse(d.storage.get(E.storageKey));
     assert.deepEqual(stored.settings.capital, { TWD: 3000000, USD: 100000, STOCK: 3000000 });
     await d.click('[data-page="practice"]');
-    await d.set('#market', 'us');
+    await d.set('#market', 'futures');
     await d.set('#symbol', 'NQ');
     await d.click('#draw');
-    await d.click('#long');
-    assert.match(await d.text('#orderFeedback'), /進場想法|理由/);
-    assert.match(await d.text('#orderFieldHint'), /進場想法|理由/);
-    await d.click('#methodButtons button');
-    assert.ok(d.value('#reason').trim());
+    assert.equal(d.value('#reason'), '');
     await d.click('#long');
     assert.match(await d.text('#orderState'), /進場待成交/);
     assert.match(await d.text('#orderFeedback'), /已送出買|下一根/);
+    assert.match(await d.text('#orderFeedback'), /理由可事後補填/);
     assert.equal(await d.hidden('#pendingNext'), false);
     await d.click('#orderNext');
     assert.match(await d.text('#orderState'), /持多單/);
     assert.equal(await d.hidden('#positionActions'), false);
+    assert.equal(await d.hidden('#reasonEditor'), false);
+    assert.match(await d.text('#position'), /目前理由：未填/);
+    await d.click('#reasonChips button');
+    assert.match(await d.text('#orderFeedback'), /已更新理由：突破/);
     assert.match(await d.text('#flatten'), /全部平倉/);
     assert.equal(await d.disabled('#flatten'), false);
     await d.click('#moveBreakeven');
@@ -986,8 +980,10 @@ async function freshOrderFeedbackWorkflow() {
     assert.match(await d.text('#orderFeedback'), /平倉單已送出|下一根/);
     await d.click('#orderNext');
     assert.match(await d.text('#position'), /手動/);
+    await d.click('[data-page="review"]');
+    assert.match(await d.text('#reviewCards'), /突破/);
     assert.deepEqual(d.errors, []);
-    console.log('全新使用者：預設本金、下單回饋、下一根成交與平倉按鈕均通過。');
+    console.log('全新使用者：無理由可下單、事後補理由、預設本金與平倉均通過。');
   } finally {
     await d.close();
   }
@@ -1076,7 +1072,6 @@ async function txLimitWorkflow() {
       await d.click('#atmForm button[type="submit"]');
       await d.click('[data-page="practice"]');
       await d.click('#draw');
-      await d.click('#methodButtons button');
       await d.set('#reason', '驗算 2026 年真實 TX 日盤漲停。');
       await d.click(entryBlocked ? '#long' : '#short');
       await d.click('#next');

@@ -96,6 +96,8 @@
 
   let page = 'practice';
   let method = '';
+  const REASON_CHIPS = ['突破', '回測', '順勢', '反轉', '其他'];
+  const BLANK_LABEL = '未填';
   let timer = null;
   let raf = 0;
   let coverage = [];
@@ -545,26 +547,11 @@
 
   function methods() {
     if (!settings().methods.includes(method)) method = '';
-    $('methodButtons').replaceChildren(...settings().methods.map(label => {
-      const button = node('button', label);
-      button.type = 'button';
-      button.setAttribute('aria-pressed', String(label === method));
-      button.addEventListener('click', () => {
-        method = label;
-        if (!$('reason').value.trim()) $('reason').value = label;
-        clearOrderFieldErrors();
-        $('methodButtons').querySelectorAll('button').forEach(item =>
-          item.setAttribute('aria-pressed', String(item.textContent === label)));
-      });
-      return button;
-    }));
   }
 
-  function clearOrderFieldErrors() {
-    $('reason').classList.remove('invalid');
-    $('orderNotes').classList.remove('invalid');
-    $('orderFieldHint').hidden = true;
-    $('orderFieldHint').textContent = '';
+  function blankLabel(value) {
+    const text = String(value || '').trim();
+    return !text || text === BLANK_LABEL ? BLANK_LABEL : text;
   }
 
   function showOrderFeedback(text, bad = false) {
@@ -576,15 +563,62 @@
     el.classList.toggle('bad', orderMessageBad);
   }
 
-  function markOrderFieldErrors(message) {
-    $('reason').classList.add('invalid');
-    $('orderNotes').classList.add('invalid');
-    $('orderFieldHint').hidden = false;
-    $('orderFieldHint').textContent = message;
-    showOrderFeedback(message, true);
-    notice(message, true);
-    $('reason').focus();
-    $('orderNotes').scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  function reasonTargetRecord() {
+    if (active()?.position?.record) return active().position.record;
+    if (active()?.lastTrade) return active().lastTrade;
+    return null;
+  }
+
+  function renderReasonEditor() {
+    const record = reasonTargetRecord();
+    const editor = $('reasonEditor');
+    if (!record || readOnly) {
+      editor.hidden = true;
+      return;
+    }
+    editor.hidden = false;
+    const current = blankLabel(record.method) === BLANK_LABEL && blankLabel(record.reason) === BLANK_LABEL
+      ? ''
+      : (REASON_CHIPS.includes(record.method) ? record.method :
+        (REASON_CHIPS.includes(record.reason) ? record.reason : (record.method !== BLANK_LABEL ? record.method : '')));
+    $('reasonChips').replaceChildren(...REASON_CHIPS.map(label => {
+      const button = node('button', label);
+      button.type = 'button';
+      button.setAttribute('aria-pressed', String(label === current || label === record.method || label === record.reason));
+      button.addEventListener('click', () => {
+        method = label;
+        $('reasonEdit').value = record.reason === BLANK_LABEL || REASON_CHIPS.includes(record.reason)
+          ? (label === '其他' ? '' : label)
+          : record.reason;
+        $('reasonChips').querySelectorAll('button').forEach(item =>
+          item.setAttribute('aria-pressed', String(item.textContent === label)));
+        applyReasonEdit(label, $('reasonEdit').value);
+      });
+      return button;
+    }));
+    if (document.activeElement !== $('reasonEdit')) {
+      $('reasonEdit').value = record.reason === BLANK_LABEL ? '' : record.reason;
+    }
+  }
+
+  function applyReasonEdit(selectedMethod, note) {
+    const record = reasonTargetRecord();
+    if (!record || readOnly) return;
+    const chip = selectedMethod || method;
+    const text = String(note || '').trim();
+    record.method = blankLabel(chip || text);
+    record.reason = blankLabel(text || chip);
+    if (active()?.lastTrade?.id === record.id) active().lastTrade = record;
+    const stored = state.records.find(item => item.id === record.id);
+    if (stored) {
+      stored.method = record.method;
+      stored.reason = record.reason;
+    }
+    save();
+    showOrderFeedback(record.reason === BLANK_LABEL ? '理由仍是未填，可之後再補。' : `已更新理由：${record.method} · ${record.reason}`);
+    renderReasonEditor();
+    if (page === 'review') renderReview();
+    if (page === 'performance') renderPerformance();
   }
 
   function statusTag(el, text, isActive) {
@@ -675,7 +709,6 @@
       $('targetAdjustLabel').textContent = '—';
     }
     $('reason').disabled = orderDisabled;
-    $('methodButtons').querySelectorAll('button').forEach(button => { button.disabled = orderDisabled; });
     const waitingFill = Boolean(pending);
     $('pendingNext').hidden = !waitingFill || terminal || readOnly;
     $('orderNext').disabled = readOnly || !waitingFill || !isRunning;
@@ -751,7 +784,8 @@
     } else if (isRunning && pending) {
       gate.hidden = false;
       const pendingText = pending.side
-        ? `已送出${pending.side > 0 ? '買' : '賣'}單，下一根 K 棒開盤成交。可按下方「下一根」，或上面的播放／下一根。`
+        ? `已送出${pending.side > 0 ? '買' : '賣'}單，下一根 K 棒開盤成交。可按下方「下一根」，或上面的播放／下一根。` +
+          (blankLabel(pending.record?.reason) === BLANK_LABEL ? '理由可事後補填。' : '')
         : '平倉單已送出，下一根 K 棒開盤成交。可按下方「下一根」。';
       gate.textContent = pendingText;
       showOrderFeedback(pendingText);
@@ -799,9 +833,15 @@
       if (quote.mark?.uncoveredShort) $('position').append(node('p', '未含借券與強制回補費用', 'muted'));
       if (isNew(position) && current) $('position').append(node('p',
         `浮動損益 ${shortMoney(Execution.unrealized(position, current[4]))} ${product.currency}（扣費前）`, 'muted'));
+      const record = position?.record || flatRecord;
+      if (record) {
+        $('position').append(node('p',
+          `目前理由：${blankLabel(record.method)} · ${blankLabel(record.reason)}`, 'muted'));
+      }
     } else {
       $('position').replaceChildren();
     }
+    renderReasonEditor();
     const entries = coverage.filter(row => row.symbol === symbol);
     $('dataHint').textContent = source ? `行情來源 · ${source.source}` :
       entries.map(({ source: label, stats }) => stats.days ? `${label} · ${stats.days} 個交易日` : label).join(' ／ ');
@@ -1241,7 +1281,8 @@
   function decision(direction) {
     if (readOnly || !running() || active().position || active().pending) {
       if (!running()) {
-        markOrderFieldErrors('請先按「開始練習」抽出一天行情，才能下單。');
+        showOrderFeedback('請先按「開始練習」抽出一天行情，才能下單。', true);
+        notice('請先按「開始練習」抽出一天行情，才能下單。', true);
       } else if (active()?.pending) {
         showOrderFeedback('上一筆委託還在等待下一根開盤成交。請先按「下一根」。', true);
         notice('上一筆委託還在等待成交。', true);
@@ -1261,29 +1302,21 @@
       notice(issue, true);
       return;
     }
-    let reason = $('reason').value.trim();
-    if (!reason && method) {
-      reason = method;
-      $('reason').value = method;
-    }
-    if (!reason || (direction && !method)) {
-      const message = !method && direction
-        ? '請先點一個進場想法（例如「突破」），再按做多／做空。'
-        : '請先寫下當下的理由，或點上方常用想法。';
-      markOrderFieldErrors(message);
-      return;
-    }
-    clearOrderFieldErrors();
+    const note = $('reason').value.trim();
+    // engine 要求 method ≤ 24 字且非空；未選常用標籤時寫「未填」，長文只放 reason。
+    const selected = blankLabel(method);
+    const reason = blankLabel(note || method);
     const prepared = preparedPlan();
     if (direction) {
       const warning = [orderRisk(prepared.plan, direction).warning,
         costWarnings(prepared.costs?.find(item => item.direction === direction))].filter(Boolean).join('、');
       active().pending = { side: direction, atm: prepared.plan, rules: E.executionRules(settings(), currentSymbol()),
-        record: recordBase('trade', reason, method, prepared) };
+        record: recordBase('trade', reason, selected, prepared) };
       if (prepared.basePlan.auto && prepared.basePlan.costFloor) active().pending.basePlan = prepared.basePlan;
       active().lastTrade = null;
       const sideLabel = direction > 0 ? '買' : '賣';
       const message = `已送出${sideLabel}單，下一根 K 棒開盤成交。圖上會在成交後標出進場價、停損與停利。` +
+        (reason === BLANK_LABEL ? '理由可事後補填。' : '') +
         (prepared.shortStop ? '停損低於振幅基準。' : '') +
         (prepared.sampleDays === 0 ? '同時刻歷史樣本不足，這筆列入試用。' : '') +
         (warning ? `警告：${warning}。` : '');
@@ -1292,9 +1325,10 @@
     } else {
       state.records.push(recordBase('observe', reason, '觀望', prepared));
       notice('已記錄觀望。');
-      showOrderFeedback('已記下觀望，沒有下單。');
+      showOrderFeedback(reason === BLANK_LABEL ? '已記下觀望（理由未填，可之後再補）。' : '已記下觀望。');
     }
     $('reason').value = '';
+    method = '';
     save();
     renderPractice();
     if (direction) $('pendingNext').scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
@@ -1887,19 +1921,22 @@
     });
     $('sample').textContent = targets.join(' ｜ ') + (records.length > formal.length ?
       ` ｜ 試用紀錄 ${num(records.length - formal.length)} 筆` : '');
-    const stopWords = new Set(['這個', '因為', '所以', '看到', '沒有', '目前', '已經', '可以', '一個', '我的', '我們']);
+    const stopWords = new Set(['這個', '因為', '所以', '看到', '沒有', '目前', '已經', '可以', '一個', '我的', '我們', '未填']);
     const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('zh-Hant-TW', { granularity: 'word' }) : null;
-    const tokens = r => [...new Set((segmenter ?
-      [...segmenter.segment(r.reason)].filter(word => word.isWordLike).map(word => word.segment.toLowerCase()) :
-      (r.reason.toLowerCase().match(/[\p{L}]{2,}/gu) || []))
-      .filter(word => word.length > 1 && /\p{L}/u.test(word) && !stopWords.has(word)))];
+    const tokens = r => {
+      if (blankLabel(r.reason) === BLANK_LABEL) return [BLANK_LABEL];
+      return [...new Set((segmenter ?
+        [...segmenter.segment(r.reason)].filter(word => word.isWordLike).map(word => word.segment.toLowerCase()) :
+        (r.reason.toLowerCase().match(/[\p{L}]{2,}/gu) || []))
+        .filter(word => word.length > 1 && /\p{L}/u.test(word) && !stopWords.has(word)))];
+    };
     const pct = n => trades.length ? `${(100 * n / trades.length).toFixed(0)}%` : '—';
     const empty = '完成一筆交易後顯示。';
     const hours = distributions(trades.map(r => r.time.slice(0, 2) + ':00')).sort((a, b) => a[0].localeCompare(b[0]));
     const market = trades.flatMap(r => Object.entries(r.market).map(([key, value]) =>
       `${r.period}K ${key} ${value} · ${action(r)}`));
     $('reviewCards').replaceChildren(
-      card('進場方式分布', distributions(trades.map(r => r.method)), empty),
+      card('進場方式分布', distributions(trades.map(r => blankLabel(r.method))), empty),
       card('進場時段 · 台北', hours, empty),
       card('理由關鍵詞 · 出手與觀望', distributions(formal.flatMap(tokens)).slice(0, 12)),
       card('依保護線出場 · 逐筆', trades.length ? [
@@ -1951,7 +1988,7 @@
     ])) : [tableRow(['—', '—', '—', '—', '—', '尚無結束回合'])]));
     $('records').replaceChildren(...(records.length ? records.slice().reverse().map(r => {
       const row = tableRow([r.day || '回合未揭露', `${r.symbol} · ${r.time}`, action(r),
-        r.type === 'trade' ? `${r.method} · ${r.reason}` : r.reason,
+        r.type === 'trade' ? `${blankLabel(r.method)} · ${blankLabel(r.reason)}` : blankLabel(r.reason),
         r.legs?.map(l => l.exit ? `${E.exitLabels[l.exit.reason]} ${l.exit.time}` : r.mark ? '鎖死未平倉' : '未平').join('／') || '—',
         [E.scenarioR(r), ...(r.ambiguous && r.alternate ? [E.scenarioR(r.alternate)] : [])]
           .map(value => Number.isFinite(value) ? shortMoney(value) : '—').join('／'),
@@ -2197,7 +2234,7 @@
       }
       const status = E.isFormal(r) ? (row.estimated ? ' · 含鎖死估值' : '') : ' · 試用';
       const line = tableRow([r.symbol + ' · ' + action(r) + status + (r.ambiguous ? ' · 順序不明' : ''),
-        [r.method, r.reason, row.version].filter(Boolean).join(' · '),
+        [blankLabel(r.method), blankLabel(r.reason), row.version].filter(Boolean).join(' · '),
         `${row.legs.length} ${unit}`, fill(r.entry, r.entryAt, row.entryPrecision, r.time),
         fill(row.exitPrice, row.exitAt, row.exitPrecision) + ' · ' +
           [...new Set(row.legs.map(leg => leg.reason))].join('／') +
@@ -2349,8 +2386,10 @@
   $('targetMinus').addEventListener('click', () => nudgeOpenLevel('target', -1));
   $('targetPlus').addEventListener('click', () => nudgeOpenLevel('target', 1));
   $('orderNext').addEventListener('click', () => step());
-  $('reason').addEventListener('input', () => {
-    if ($('reason').value.trim()) clearOrderFieldErrors();
+  $('saveReason').addEventListener('click', () => {
+    const pressed = [...$('reasonChips').querySelectorAll('button[aria-pressed="true"]')]
+      .map(button => button.textContent)[0] || method;
+    applyReasonEdit(pressed, $('reasonEdit').value);
   });
   $('preferences').addEventListener('submit', savePreferences);
   $('atmForm').addEventListener('submit', saveATM);

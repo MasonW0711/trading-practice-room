@@ -226,6 +226,12 @@ canvas { width: 100%; height: clamp(260px, 42vh, 480px); display: block; backgro
 #reason.invalid { background: #fff7f7; }
 .field-hint { margin: 8px 0 0; color: var(--down); font-weight: 700; font-size: 16px; }
 .order-notes-title { margin: 0 0 8px; font-weight: 700; font-size: 16px; color: var(--text); }
+.order-notes-hint { margin: 0 0 10px; }
+.reason-editor {
+  margin-top: 12px; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--subtle); padding: 12px; display: grid; gap: 10px;
+}
+.reason-editor .primary { justify-self: start; min-height: 44px; }
 .order-actions, .position-actions {
   margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
   position: sticky; bottom: 0; z-index: 2;

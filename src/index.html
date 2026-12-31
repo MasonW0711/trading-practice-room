@@ -14,8 +14,8 @@
     <h2 id="guideTitle">怎麼練習一筆交易？</h2>
     <ol class="guide-steps">
       <li><strong>選商品</strong>，再按「開始練習」抽出一天歷史行情。</li>
-      <li>看圖，覺得有機會就填理由，按<strong>做多</strong>或<strong>做空</strong>。</li>
-      <li>停損／停利會自動幫忙出場；也可以按「手動平倉」自己出場。</li>
+      <li>看圖後直接按<strong>做多</strong>或<strong>做空</strong>；理由可以進場後再補。</li>
+      <li>停損／停利會自動幫忙出場；也可以按「全部平倉」自己出場。</li>
     </ol>
     <p class="guide-note">停損：價錢走到這裡就自動認賠出場，避免越賠越多。<br>停利：價錢走到這裡就自動獲利出場。</p>
     <div class="guide-actions">
@@ -142,13 +142,10 @@
         </div>
 
         <div class="order-notes" id="orderNotes">
-          <p class="order-notes-title">進場想法（必填）</p>
-          <fieldset class="order-fields">
-            <legend>點一下常用想法（可再改文字）</legend>
-            <div class="method-buttons" id="methodButtons"></div>
-          </fieldset>
-          <label for="reason" class="reason-label">當下為什麼這樣做？（必填）</label>
-          <textarea id="reason" rows="3" maxlength="500" required placeholder="點上方想法，或自己打字，例如：價格站上均線後回檔"></textarea>
+          <p class="order-notes-title">進場想法（選填，可事後補）</p>
+          <p class="muted order-notes-hint">來不及想也沒關係，先下單；成交後可在持倉區補理由。</p>
+          <label for="reason" class="reason-label">現在有想法的話先寫（選填）</label>
+          <textarea id="reason" rows="2" maxlength="500" placeholder="例如：站上均線後回檔，想做多試試"></textarea>
           <p id="orderFieldHint" class="field-hint" hidden></p>
         </div>
 
@@ -156,7 +153,7 @@
         <div class="order-actions" id="entryActions">
           <button type="button" id="long" class="buy">做多</button>
           <button type="button" id="short" class="sell">做空</button>
-          <button type="button" id="observe">先觀望，記下想法</button>
+          <button type="button" id="observe">先觀望</button>
         </div>
         <div class="position-actions" id="positionActions" hidden>
           <button type="button" id="flatten" class="flatten-all">全部平倉</button>
@@ -185,6 +182,13 @@
           <p class="muted">市價單會在下一根 K 棒開盤才成交。</p>
         </div>
         <div id="position"></div>
+        <div class="reason-editor" id="reasonEditor" hidden>
+          <p class="order-notes-title">補填這筆理由</p>
+          <div class="method-buttons" id="reasonChips"></div>
+          <label for="reasonEdit" class="reason-label">補充說明（選填）</label>
+          <textarea id="reasonEdit" rows="2" maxlength="500" placeholder="可再打字補充"></textarea>
+          <button type="button" id="saveReason" class="primary">儲存理由</button>
+        </div>
 
         <p class="muted" id="planHint"></p>
         <p class="muted" id="orderRisk"></p>
