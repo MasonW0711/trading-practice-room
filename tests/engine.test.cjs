@@ -88,6 +88,76 @@ test('手動或收盤平倉只沖掉剩餘口數，保留先前成交與方向�
   }
 });
 
+test('舊版部位可先平 ATM 最近一口，剩餘口可再全平或打停損', () => {
+  const p = E.enter('TX', 1, bar(1, 100, 100, 100, 100), plan([leg(3, 2), leg(6, 8)]));
+  E.flatten(p, bar(2, 101, 101, 101, 101), 'manual', 1);
+  assert.equal(p.legs[0].exit.reason, 'manual');
+  assert.equal(p.legs[0].exit.price, 101);
+  assert.equal(p.legs[1].exit, null);
+  E.settle(p, bar(3, 100, 100, 93, 94));
+  assert.equal(p.legs[1].exit.reason, 'stop');
+  assert.deepEqual([p.legs[0].exit.money, p.legs[1].exit.money], [200, -1200]);
+
+  const stock = E.enter('2330', 1, bar(10, 500, 500, 500, 500), plan([leg(5, 3), leg(10, 20)]));
+  E.flatten(stock, bar(11, 502, 502, 502, 502), 'manual', 1);
+  assert.equal(stock.legs[0].exit.reason, 'manual');
+  assert.equal(stock.legs[1].exit, null);
+  E.flatten(stock, bar(12, 505, 505, 505, 505), 'manual');
+  assert.equal(stock.legs[1].exit.reason, 'manual');
+  assert.equal(E.unitOf('2330'), '張');
+});
+
+test('舊版手動平倉用開盤價，收盤平倉用收盤價', () => {
+  const manual = E.enter('TX', 1, bar(1, 100, 100, 100, 100), plan([leg(3, 6)]));
+  E.flatten(manual, bar(2, 101, 110, 95, 108), 'manual');
+  assert.equal(manual.legs[0].exit.price, 101);
+  assert.equal(manual.legs[0].exit.reason, 'manual');
+
+  const close = E.enter('TX', 1, bar(1, 100, 100, 100, 100), plan([leg(3, 6)]));
+  E.flatten(close, bar(2, 101, 110, 95, 108), 'close');
+  assert.equal(close.legs[0].exit.price, 108);
+  assert.equal(close.legs[0].exit.reason, 'close');
+});
+
+test('海外期貨帶 mark 的紀錄可通過 checkedRecord／readBackup', () => {
+  const mark = {
+    at: '2026-12-01T01:02:00.000Z', price: 96, quantity: 1,
+    gross: -80, net: -85, cost: 5, netR: -0.5,
+  };
+  const record = {
+    id: 'nq-mark', run: 'run', symbol: 'NQ', type: 'trade', method: '未填', reason: '未填',
+    time: '09:01', period: 1, market: {}, complete: false, direction: 1, entry: 100,
+    legs: [{ initialStop: 98, stop: 98, target: 104, exit: null }],
+    mark, riskBasis: { version: E.riskVersion, sampleDays: 2, median: 1, mode: 'manual', costFloor: 0 },
+  };
+  assert.equal(E.checkedRecord({ ...record, legacy: true }).mark.price, 96);
+  const backup = { version: E.backupVersion, settings: E.defaults(), records: [record], rounds: [] };
+  assert.equal(E.readBackup(JSON.stringify(backup), 'json').records[0].mark.net, -85);
+});
+
+test('舊版未平倉紀錄需標 complete:false 才能通過檢查', () => {
+  const open = {
+    id: 'legacy-open', run: 'run', symbol: 'TX', type: 'trade', method: '未填', reason: '未填',
+    time: '09:01', period: 1, market: {}, direction: 1, entry: 100, legacy: true,
+    legs: [{ initialStop: 95, stop: 95, target: 110, exit: null }],
+    riskBasis: { version: E.riskVersion, sampleDays: 0, median: null, mode: 'manual', costFloor: 0 },
+  };
+  assert.throws(() => E.checkedRecord(open), /成交紀錄/);
+  assert.equal(E.checkedRecord({ ...open, complete: false }).complete, false);
+});
+
+test('三口先手動平第一口後，第二口停利才觸發其餘保本', () => {
+  const p = E.enter('NQ', 1, bar(1, 100, 100, 100, 100), plan([leg(2, 4), leg(3, 6), leg(4, 8)], true));
+  E.flatten(p, bar(2, 101, 110, 90, 105), 'manual', 1);
+  assert.equal(p.legs[0].exit.reason, 'manual');
+  assert.equal(p.legs[1].exit, null);
+  assert.equal(p.legs[2].stop, 96);
+  E.settle(p, bar(3, 101, 106, 99, 105));
+  assert.equal(p.legs[1].exit.reason, 'target');
+  assert.equal(p.legs[2].stop, 100);
+  assert.equal(p.legs[2].exit, null);
+});
+
 test('1、3、5、15、60 分 K 採同一已播前綴，合成 OHLCV 與時間錨點', () => {
   const rows = [
     bar(100, 10, 13, 9, 12, 2), bar(101, 12, 14, 11, 13, 3),

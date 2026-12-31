@@ -4,6 +4,7 @@ const path = require('node:path');
 const { pathToFileURL, fileURLToPath } = require('node:url');
 const zlib = require('node:zlib');
 const E = require('../src/engine.js');
+const X = require('../src/execution.js');
 const { build } = require('../src/performance.js');
 
 const root = path.resolve(__dirname, '..');
@@ -138,11 +139,13 @@ async function workflow(d) {
   assert.match(await text('#orderState'), /持多單/);
   assert.equal((await text('#position')).includes('持有'), true);
   assert.match(await text('#atmShort'), /2 口/);
-  assert.equal(await d.exists('#flattenOne'), false);
+  assert.equal(await d.hidden('#flattenOne'), false);
+  assert.match(await text('#flattenOne'), /平掉 1 口/);
   assert.match(await text('#flatten'), /全部平倉/);
   assert.equal(await d.disabled('#flatten'), false);
   await d.reload();
   assert.match(await text('#orderState'), /持多單/);
+  assert.equal(await d.hidden('#flattenOne'), false);
   assert.match(await text('#runStatus'), /已暫停/);
   if (d.screenshot) await d.screenshot();
   assert.equal(await d.hidden('#reasonEditor'), false);
@@ -152,6 +155,18 @@ async function workflow(d) {
   await click('#saveReason');
   assert.match(await text('#orderFeedback'), /已更新理由/);
   await click('#next');
+  await click('#flattenOne');
+  assert.match(await text('#orderState'), /平倉待成交/);
+  assert.match(await text('#orderFeedback'), /平倉單已送出（1 口）|下一根/);
+  await click('#next');
+  assert.match(await text('#orderState'), /持多單/);
+  assert.match(await text('#position'), /手動/);
+  assert.match(await text('#orderFeedback'), /已平掉 1 口/);
+  assert.equal(await d.hidden('#flattenOne'), true);
+  await d.reload();
+  assert.match(await text('#orderState'), /持多單/);
+  assert.match(await text('#position'), /手動/);
+  assert.equal(await d.hidden('#flattenOne'), true);
   await click('#flatten');
   assert.match(await text('#orderState'), /平倉待成交/);
   await click('#next');
@@ -408,6 +423,10 @@ async function stockWorkflow(d) {
   assert.match(await text('#dataHint'), /Yahoo Finance.*6488/);
   assert.match(await text('#contractSpec'), /每張 1,000 股/);
   assert.match(await text('#planHint'), /漲停 .*跌停.*先賣後買未開放/);
+  assert.doesNotMatch(await text('#planHint'), /漲跌停為估算/);
+  const drawn6488 = marketData['6488'].find(item => item.id === JSON.parse(d.storage.get(E.storageKey)).active.key);
+  assert.match(await text('#planHint'), new RegExp(`漲停 ${drawn6488.limits.up.toFixed(2)}`));
+  assert.match(await text('#planHint'), new RegExp(`跌停 ${drawn6488.limits.down.toFixed(2)}`));
   assert.equal(await d.disabled('#short'), true);
   await click('#next');
   assert.match(await text('#planHint'), /缺 13:30 撮合資料/);
@@ -638,6 +657,7 @@ async function domDriver(random = .999, source = htmlSource, options = {}) {
   const failFiles = options.failFiles || [];
   const workerQuotes = options.workerQuotes || {};
   const workerCalls = [];
+  const fixedNow = options.fixedNow ? Date.parse(options.fixedNow) : null;
   for (const [key, value] of Object.entries(options.storage || {})) {
     saved.set(key, typeof value === 'string' ? value : JSON.stringify(value));
   }
@@ -653,6 +673,18 @@ async function domDriver(random = .999, source = htmlSource, options = {}) {
       url: fileUrl, runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: console,
       beforeParse(window) {
         window.Math.random = () => randomValue;
+        if (Number.isFinite(fixedNow)) {
+          const RealDate = window.Date;
+          window.Date = class extends RealDate {
+            constructor(...args) {
+              if (args.length) return Reflect.construct(RealDate, args, new.target);
+              return Reflect.construct(RealDate, [fixedNow], new.target);
+            }
+            static now() { return fixedNow; }
+            static parse = RealDate.parse;
+            static UTC = RealDate.UTC;
+          };
+        }
         Object.defineProperty(window, 'localStorage', {
           configurable: true,
           value: {
@@ -788,6 +820,21 @@ async function domDriver(random = .999, source = htmlSource, options = {}) {
   };
 }
 
+function seedTradeRecord(symbol, run = 'seed-active', extra = {}) {
+  const stock = E.isStock(symbol);
+  return {
+    id: 'seed-trade', run, symbol, type: 'trade', method: '未填', reason: '未填',
+    time: '09:01', period: 1, market: {},
+    decisionAt: '2026-12-01T01:01:00.000Z',
+    riskBasis: {
+      version: stock ? E.stockRiskVersion : E.riskVersion,
+      sampleDays: 3, median: 1, mode: 'manual', costFloor: 0,
+    },
+    limitsEstimated: false,
+    ...extra,
+  };
+}
+
 function seedActiveState(symbol, session, extra = {}) {
   const stockLike = /^\d{4,6}[A-Z]?$/.test(symbol);
   const settings = {
@@ -809,6 +856,7 @@ function seedActiveState(symbol, session, extra = {}) {
   const rounds = [{
     id: 'seed-active', symbol, day: session.day, section: session.section,
     drawNumber: 1, played: 1, trades: 0, ended: false, revision: 1,
+    crossRevealed: false, warmupRevealed: false,
   }];
   return {
     version: E.backupVersion, settings, records: extra.records || [], rounds, active, writer: 'tester',
@@ -977,7 +1025,7 @@ async function freshOrderFeedbackWorkflow() {
     await d.click('#orderNext');
     assert.match(await d.text('#orderState'), /持多單/);
     assert.equal(await d.hidden('#positionActions'), false);
-    assert.equal(await d.exists('#flattenOne'), false);
+    assert.equal(await d.hidden('#flattenOne'), true);
     assert.equal(await d.hidden('#reasonEditor'), false);
     assert.match(await d.text('#position'), /目前理由：未填/);
     await d.click('#reasonChips button');
@@ -1031,13 +1079,504 @@ async function liveWorkerReplayWorkflow() {
     assert.match(await d.text('#productName'), /魚躍/);
     await d.click('#draw');
     assert.match(await d.text('#dataHint'), /Yahoo Finance 1785/);
-    assert.equal(await d.disabled('#long'), true);
+    assert.match(await d.text('#dataHint'), /漲跌停為估算（±10%）/);
+    assert.equal(await d.disabled('#long'), false);
     assert.equal(await d.disabled('#short'), true);
-    assert.match(await d.text('#planHint'), /當日現股當沖資格未開放或未核實，僅供回放/);
+    assert.match(await d.text('#planHint'), /漲跌停為估算（±10%）/);
+    assert.match(await d.text('#planHint'), /當沖資格無資料，依台股預設開放現股當沖練習/);
+    assert.match(await d.text('#planHint'), /先賣後買資格無資料/);
     const live = JSON.parse(d.storage.get('manual-futures-practice.live-catalog.v1'));
     assert.equal(live['1785'].label, '魚躍');
     assert.deepEqual(d.errors, []);
-    console.log('清單外代號：向 Worker 請求、註冊目錄，且未核實當沖僅供回放。');
+    console.log('清單外代號：估算漲跌停可現股當沖，先賣後買無資料暫不開放。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function liveWorkerOrder1101Workflow() {
+  const quote = mockLiveQuote('1101', { label: '台泥' });
+  const d = await domDriver(.999, htmlSource, { workerQuotes: { 1101: quote } });
+  try {
+    await d.click('[data-page="practice"]');
+    await d.set('#market', 'stock');
+    await d.set('#stockSearch', '1101');
+    assert.match(await d.text('#stockMatches'), /即時載入 1101/);
+    await d.click('#stockMatches button');
+    assert.equal(await d.text('#ticker'), '1101');
+    assert.match(await d.text('#productName'), /台泥/);
+    await d.click('[data-page="settings"]');
+    await d.set('#atmAuto', false);
+    await d.set('#stop0', '50');
+    await d.set('#target0', '80');
+    await d.click('#atmForm button[type="submit"]');
+    await d.click('[data-page="practice"]');
+    assert.equal(await d.text('#ticker'), '1101');
+    await d.click('#draw');
+    assert.match(await d.text('#dataHint'), /漲跌停為估算（±10%）/);
+    assert.match(await d.text('#planHint'), /漲跌停為估算（±10%）：漲停 2570\.00 · 跌停 2110\.00/);
+    assert.equal(await d.disabled('#long'), false);
+    await d.click('#long');
+    assert.match(await d.text('#orderState'), /進場待成交/);
+    assert.match(await d.text('#orderFeedback'), /已送出買|下一根/);
+    await d.click('#orderNext');
+    assert.match(await d.text('#orderState'), /持多單/);
+    assert.equal(await d.hidden('#positionActions'), false);
+    assert.equal(await d.hidden('#flattenOne'), true);
+    await d.click('#flatten');
+    assert.match(await d.text('#orderState'), /平倉待成交/);
+    assert.match(await d.text('#orderFeedback'), /平倉單已送出|下一根/);
+    await d.click('#orderNext');
+    assert.match(await d.text('#position'), /手動/);
+    assert.match(await d.text('#orderFeedback'), /已平掉 1 張/);
+    const saved = JSON.parse(d.storage.get(E.storageKey));
+    const trades = saved.records.filter(item => item.type === 'trade' && item.symbol === '1101');
+    assert.equal(trades.length, 1);
+    assert.equal(trades[0].complete, true);
+    assert.equal(trades[0].limitsEstimated, true);
+    assert.equal(trades[0].legs[0].exit.reason, 'manual');
+    assert.match(await d.text('#progressText'), /出手/);
+    assert.deepEqual(d.errors, []);
+    console.log('Worker 1101：輸入→下單→成交→平倉通過。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function liveWorkerReplayOnlyWorkflow() {
+  const base = marketData['2330'][0];
+  const settlement = Number(base.rows[0][1]);
+  const band = E.stockLimits(settlement, E.productFor('2330', base.day));
+  const spiked = base.rows.map((row, index) => index === 3
+    ? [row[0], row[1], band.up + 1, row[3], row[4], row[5]]
+    : row.slice());
+  const exceed = mockLiveQuote('1785', {
+    label: '魚躍',
+    session: { ...base, id: '1785-exceed', source: 'Yahoo Finance 1785.TW',
+      dayTrade: null, shortAllowed: null,
+      limits: { up: settlement * 1.1, down: settlement * 0.9, settlement, source: 'Yahoo 日線估算' },
+      estimated: ['limits', 'dayTrade', 'shortAllowed'], rows: spiked },
+  });
+  const leveraged = mockLiveQuote('00631L', { label: '元大台灣50正2', session: {
+    ...base, id: '00631L-live', source: 'Yahoo Finance 00631L.TW', dayTrade: null, shortAllowed: null,
+    limits: { up: settlement * 1.2, down: settlement * 0.8, settlement, source: 'Yahoo 日線估算' },
+    estimated: ['limits', 'dayTrade', 'shortAllowed'],
+  } });
+  const d = await domDriver(.999, htmlSource, { workerQuotes: { 1785: exceed, '00631L': leveraged } });
+  try {
+    await d.click('[data-page="practice"]');
+    await d.set('#market', 'stock');
+    await d.set('#stockSearch', '1785');
+    await d.click('#stockMatches button');
+    await d.click('#draw');
+    assert.equal(await d.disabled('#long'), true);
+    assert.match(await d.text('#planHint'), /超出估算漲跌停|僅供回放/);
+    await d.click('#finish');
+    await d.set('#stockSearch', '00631L');
+    await d.click('#stockMatches button');
+    await d.click('#draw');
+    assert.equal(await d.disabled('#long'), true);
+    assert.match(await d.text('#dataHint') + await d.text('#planHint'), /L／R|僅供回放|槓桿/);
+    assert.deepEqual(d.errors, []);
+    console.log('Worker：超出估算範圍與 L／R 標的僅供回放。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function incompleteTodayExcludedWorkflow() {
+  const base = marketData['2330'][0];
+  const settlement = Number(base.rows[0][1]);
+  const cut = base.rows.filter(row => E.clock(row[0]) < '11:00');
+  assert.ok(cut.length > 10);
+  // 最後一根停在 13:20 的歷史日仍應可抽（不再用最後一根時間判斷）。
+  const earlyClose = base.rows.filter(row => E.clock(row[0]) <= '13:20');
+  assert.ok(earlyClose.length > 10);
+  assert.ok(E.clock(earlyClose.at(-1)[0]) <= '13:20');
+  const limits = { up: settlement * 1.1, down: settlement * 0.9, settlement, source: 'Yahoo 日線估算' };
+  const morningToday = {
+    ...base,
+    id: '1785-morning',
+    day: '2099-06-15',
+    source: 'Yahoo Finance 1785.TW',
+    dayTrade: null, shortAllowed: null, limits,
+    estimated: ['limits', 'dayTrade', 'shortAllowed'],
+    rows: cut, closeAuction: { available: false }, end: cut.at(-1)[0],
+  };
+  const earlyHistory = {
+    ...base,
+    id: '1785-early',
+    day: '2099-06-14',
+    source: 'Yahoo Finance 1785.TW',
+    dayTrade: null, shortAllowed: null, limits,
+    estimated: ['limits', 'dayTrade', 'shortAllowed'],
+    rows: earlyClose, closeAuction: { available: false }, end: earlyClose.at(-1)[0],
+  };
+  // 台北 2099-06-15 10:00 → 抓取當天且未到 13:30，應排除 morningToday。
+  const d = await domDriver(.999, htmlSource, {
+    fixedNow: '2099-06-15T02:00:00.000Z',
+    workerQuotes: {
+      1785: mockLiveQuote('1785', { label: '魚躍', sessions: [morningToday, earlyHistory] }),
+    },
+  });
+  try {
+    await d.click('[data-page="practice"]');
+    await d.set('#market', 'stock');
+    await d.set('#stockSearch', '1785');
+    await d.click('#stockMatches button');
+    await d.click('#draw');
+    assert.match(await d.text('#runStatus'), /已暫停|播放中|最後一根/);
+    const saved = JSON.parse(d.storage.get(E.storageKey));
+    assert.equal(saved.rounds.at(-1).day, '2099-06-14');
+    assert.deepEqual(d.errors, []);
+    console.log('早上載入／午後抽取：抓取當日略過；13:20 歷史日仍可抽。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function liveWorkerPersistRetryWorkflow() {
+  const base = marketData['2330'];
+  assert.ok(base.length >= 3);
+  const sessions = base.slice(0, 3).map((item, index) => ({
+    ...item,
+    id: `1101-hist-${index}`,
+    source: `Yahoo Finance 1101.TW`,
+    dayTrade: null,
+    shortAllowed: null,
+    limits: {
+      up: Number(item.rows[0][1]) * 1.1,
+      down: Number(item.rows[0][1]) * 0.9,
+      settlement: Number(item.rows[0][1]),
+      source: 'Yahoo 日線估算',
+    },
+    estimated: ['limits', 'dayTrade', 'shortAllowed'],
+  }));
+  const quote = mockLiveQuote('1101', { label: '台泥', sessions });
+  const d = await domDriver(.999, htmlSource, { workerQuotes: { 1101: quote } });
+  try {
+    await d.click('[data-page="practice"]');
+    await d.set('#market', 'stock');
+    await d.set('#stockSearch', '1101');
+    await d.click('#stockMatches button');
+    await d.click('[data-page="settings"]');
+    await d.set('#atmAuto', false);
+    await d.set('#stop0', '50');
+    await d.set('#target0', '80');
+    await d.click('#atmForm button[type="submit"]');
+    await d.click('[data-page="practice"]');
+    await d.click('#draw');
+    const beforeHint = await d.text('#planHint');
+    assert.match(beforeHint, /歷史 \d+ 日|樣本/);
+    assert.doesNotMatch(beforeHint, /同時刻歷史樣本不足|列入試用/);
+    await d.click('#long');
+    assert.match(await d.text('#orderState'), /進場待成交/);
+    await d.click('#orderNext');
+    assert.match(await d.text('#orderState'), /持多單/);
+    const key = 'manual-futures-practice.active-session.v1.1101';
+    assert.ok(d.storage.get(key));
+    await d.reload();
+    assert.equal(await d.text('#ticker'), '1101');
+    assert.match(await d.text('#orderState'), /持多單/);
+    assert.equal(await d.hidden('#retryQuote'), true);
+    assert.ok(d.storage.get(key));
+    // 結束後再抽一天：若重整只剩本機一天，歷史樣本會變 0 並標試用。
+    await d.click('#finish');
+    if (/平倉待成交/.test(await d.text('#orderState'))) await d.click('#orderNext');
+    await d.click('#draw');
+    const afterHint = await d.text('#planHint');
+    assert.match(afterHint, /歷史 \d+ 日|樣本/);
+    assert.doesNotMatch(afterHint, /同時刻歷史樣本不足|列入試用/);
+    const saved = JSON.parse(d.storage.get(E.storageKey));
+    const last = saved.records.filter(item => item.type === 'trade' && item.symbol === '1101').at(-1);
+    assert.ok(last?.riskBasis?.sampleDays >= 1);
+    assert.deepEqual(d.errors, []);
+    console.log('Worker：重整後歷史樣本仍在，本機當日只覆蓋同 id。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function loadFailSwitchKeepsRecordWorkflow() {
+  const session = marketData['2330'][0];
+  const entryBar = session.rows[0];
+  const lastBar = session.rows[Math.min(30, session.rows.length - 1)];
+  const product = E.productFor('2330', session.day);
+  const position = X.enter('2330', product, 1, entryBar,
+    { unit: 'points', be: false, legs: [{ stop: 5, target: 10 }] },
+    { slippage: 0, feeDiscount: 0.6, minimumFee: 0 },
+    session.limits);
+  assert.ok(position);
+  position.record = seedTradeRecord('2330', 'seed-active', { id: 'seed-trade-fail' });
+  const state = seedActiveState('2330', session, {
+    settings: { capital: { TWD: 0, USD: 0, STOCK: 3000000 } },
+  });
+  state.active.index = session.rows.indexOf(lastBar);
+  state.active.cursor = lastBar[0];
+  state.active.lastBar = lastBar.slice();
+  state.active.lastDay = session.day;
+  state.active.lastLimits = session.limits;
+  state.active.position = position;
+  state.rounds[0].trades = 1;
+  const d = await domDriver(.999, htmlSource, {
+    storage: { [E.storageKey]: JSON.stringify(state) },
+    failFiles: ['2330.json.gz'],
+  });
+  try {
+    assert.match(await d.text('#runStatus'), /讀取失敗/);
+    assert.match(await d.text('#notice'), /行情暫時讀不到|重新抓取/);
+    assert.equal(await d.hidden('#retryQuote'), false);
+    // 讀取失敗時改選商品應被鎖住，不可無聲清掉持倉。
+    assert.equal(await d.disabled('#market'), true);
+    assert.equal(await d.disabled('#symbol'), true);
+    const before = JSON.parse(d.storage.get(E.storageKey));
+    assert.equal(before.active?.position?.record?.id, 'seed-trade-fail');
+    await d.click('#finish');
+    const saved = JSON.parse(d.storage.get(E.storageKey));
+    assert.equal(saved.active, null);
+    const trades = saved.records.filter(item => item.type === 'trade' && item.symbol === '2330');
+    assert.equal(trades.length, 1);
+    assert.equal(trades[0].id, 'seed-trade-fail');
+    assert.ok(trades[0].mark || trades[0].complete, '結束後持倉應留在紀錄');
+    assert.deepEqual(d.errors, []);
+    console.log('讀取失敗／改選：未結束回合先鎖住，結束後持倉仍在紀錄。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function abandonValuesLossWorkflow() {
+  const product = { kind: 'stock', etf: false, tick: 0.01, decimals: 2, point: 1000, currency: 'TWD' };
+  const entry = 100;
+  const lastBar = [30_000_010, 96, 97, 95, 96, 1000];
+  const position = X.enter('1785', product, 1, [30_000_000, entry, entry, entry, entry, 1000],
+    { unit: 'points', be: false, legs: [{ stop: 5, target: 10 }] },
+    { slippage: 0, feeDiscount: 0.6, minimumFee: 0 },
+    { down: 90, up: 110 });
+  assert.ok(position);
+  position.record = seedTradeRecord('1785', 'seed-active', { limitsEstimated: true });
+  const session = {
+    id: '1785-abandon', day: '2026-12-02', section: '台股日盤', start: 30_000_000, end: 30_000_010,
+    contract: '', source: 'Yahoo Finance 1785.TW',
+    rows: [[30_000_000, entry, entry, entry, entry, 1000], lastBar],
+    limits: { down: 90, up: 110, settlement: 100, source: 'Yahoo 日線估算' },
+    estimated: ['limits', 'dayTrade', 'shortAllowed'],
+  };
+  const state = seedActiveState('1785', session, {
+    settings: {
+      atm: E.defaultATM('2330'), atmBook: { 1785: E.defaultATM('2330') },
+      capital: { TWD: 0, USD: 0, STOCK: 3000000 },
+    },
+  });
+  state.active.index = 1;
+  state.active.cursor = lastBar[0];
+  state.active.lastBar = lastBar;
+  state.active.lastDay = session.day;
+  state.active.lastLimits = { down: 90, up: 110 };
+  state.active.position = position;
+  state.rounds[0].trades = 1;
+  // Worker 回錯誤 → 無行情，但 lastBar 仍可估值。
+  const d = await domDriver(.999, htmlSource, {
+    storage: {
+      [E.storageKey]: JSON.stringify(state),
+      'manual-futures-practice.live-catalog.v1': JSON.stringify({
+        1785: { label: '魚躍', etf: false, exchange: 'TWSE', yahoo: '1785.TW' },
+      }),
+    },
+    workerQuotes: { 1785: 'error' },
+  });
+  try {
+    assert.match(await d.text('#runStatus'), /待結束|讀取失敗/);
+    assert.equal(await d.hidden('#retryQuote'), false);
+    assert.equal(await d.disabled('#finish'), false);
+    await d.click('#finish');
+    const saved = JSON.parse(d.storage.get(E.storageKey));
+    const trades = saved.records.filter(item => item.type === 'trade' && item.symbol === '1785');
+    assert.equal(trades.length, 1);
+    assert.ok(trades[0].mark, '應有鎖死／結束估值');
+    assert.ok(trades[0].mark.net < 0);
+    assert.equal(trades[0].complete, false);
+    E.registerStocks({ 1785: { label: '魚躍', etf: false } });
+    const report = build(saved.records, saved.settings.capital);
+    const stock = report.accounts.STOCK;
+    assert.ok(stock.balance < stock.capital, '虧損估值應計入餘額');
+    await d.click('[data-page="performance"]');
+    assert.match(await d.text('#performanceAccounts'), /餘額|期初|台股/);
+    assert.match(await d.text('#performanceTrades') + await d.text('#performanceAccounts'),
+      /鎖死|估值|1785/);
+    assert.deepEqual(d.errors, []);
+    console.log('抓不到行情結束：虧損估值仍記入紀錄／餘額。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function morningLoadAfternoonDrawWorkflow() {
+  // 早上載入／抓取當日略過；13:20 歷史日仍可抽。
+  await incompleteTodayExcludedWorkflow();
+}
+
+async function abandonFuturesValuesWorkflow(symbol) {
+  const session = marketData[symbol][0];
+  const entryBar = session.rows[0];
+  const lastBar = session.rows[Math.min(20, session.rows.length - 1)].slice();
+  // 製造相對進場價下跌／不利，方便驗證估值虧損。
+  const entryPx = Number(entryBar[1]);
+  lastBar[1] = entryPx * 0.99;
+  lastBar[2] = entryPx * 0.99;
+  lastBar[3] = entryPx * 0.98;
+  lastBar[4] = entryPx * 0.985;
+  const product = E.products[symbol];
+  const limits = session.limits || null;
+  const position = X.enter(symbol, product, 1, entryBar,
+    { unit: 'points', be: false, legs: [{ stop: 20, target: 40 }] },
+    symbol === 'TX' ? { slippage: 0, fee: 0 } : { slippage: 0, fee: 0 },
+    limits);
+  assert.ok(position, `${symbol} 進場失敗`);
+  position.record = seedTradeRecord(symbol);
+  const state = seedActiveState(symbol, session, {
+    settings: {
+      capital: { TWD: 3000000, USD: 100000, STOCK: 3000000 },
+      start: symbol === 'TX' ? 'day' : 'us',
+      atm: E.defaultATM(symbol),
+      atmBook: { [symbol]: E.defaultATM(symbol) },
+    },
+  });
+  state.active.index = Math.min(20, session.rows.length - 1);
+  state.active.cursor = lastBar[0];
+  state.active.lastBar = lastBar;
+  state.active.lastDay = session.day;
+  state.active.lastLimits = limits;
+  state.active.position = position;
+  state.rounds[0].trades = 1;
+  const failName = `${symbol}.json.gz`;
+  const d = await domDriver(.999, htmlSource, {
+    storage: { [E.storageKey]: JSON.stringify(state) },
+    failFiles: [failName],
+  });
+  try {
+    assert.match(await d.text('#runStatus'), /讀取失敗|待結束/);
+    assert.equal(await d.disabled('#finish'), false);
+    await d.click('#finish');
+    assert.match(await d.text('#notice'), /未平倉已按最後可得價估值|已結束本回合/);
+    let saved = JSON.parse(d.storage.get(E.storageKey));
+    const trades = saved.records.filter(item => item.type === 'trade' && item.symbol === symbol);
+    assert.equal(trades.length, 1);
+    assert.ok(trades[0].mark, `${symbol} 應有強制估值`);
+    assert.ok(trades[0].mark.net < 0);
+    assert.equal(trades[0].drawNumber, 1);
+    assert.equal(typeof trades[0].crossRevealed, 'boolean');
+    assert.equal(typeof trades[0].warmupRevealed, 'boolean');
+    const backup = E.readBackup(JSON.stringify({
+      version: E.backupVersion, settings: saved.settings, records: saved.records, rounds: saved.rounds,
+    }), 'json');
+    assert.equal(backup.records.length, saved.records.length);
+    const accountKey = E.accountKey(product);
+    const report = build(saved.records, saved.settings.capital);
+    assert.ok(report.accounts[accountKey].balance < report.accounts[accountKey].capital);
+    await d.reload();
+    saved = JSON.parse(d.storage.get(E.storageKey));
+    assert.equal(saved.records.filter(item => item.symbol === symbol && item.mark).length, 1);
+    assert.doesNotMatch(await d.text('#notice'), /原回合行情已更新/);
+    assert.deepEqual(d.errors, []);
+    console.log(`${symbol}：讀取失敗結束後估值入帳，重整後紀錄仍在且可 readBackup。`);
+  } finally {
+    await d.close();
+  }
+}
+
+async function raisedStopSurvivesPartialFlattenWorkflow() {
+  const session = marketData.NQ[0];
+  const entryBar = session.rows[0];
+  const product = E.products.NQ;
+  const position = X.enter('NQ', product, 1, entryBar,
+    { unit: 'points', be: true, legs: [{ stop: 2, target: 4 }, { stop: 3, target: 6 }, { stop: 4, target: 8 }] },
+    { slippage: 0, fee: 0 });
+  assert.ok(position);
+  // 自製兩根續航 K 棒：先停利一口並保本，再在高位拉高停損後平一口。
+  const tick = product.tick;
+  const hit = [entryBar[0] + 1, position.entry, position.legs[0].target + tick,
+    position.entry + tick, position.legs[0].target + tick, 1000];
+  X.advance(position, hit);
+  assert.equal(position.legs[0].exit?.reason, 'target');
+  assert.ok(position.legs.filter(leg => !leg.exit).length >= 2);
+  const raised = position.entry + 2 * tick;
+  for (const branch of [position, position.alternate]) {
+    for (const leg of branch.legs) {
+      if (leg.exit) continue;
+      leg.stop = raised;
+      leg.target = position.entry + 100;
+      leg.pendingExit = null;
+    }
+  }
+  const hold = [entryBar[0] + 2, raised + tick, raised + 3 * tick, raised + tick, raised + 2 * tick, 1000];
+  const tail = [entryBar[0] + 3, raised + tick, raised + 2 * tick, raised + tick, raised + tick, 1000];
+  const customSession = {
+    ...session,
+    id: 'nq-be-test',
+    rows: [entryBar, hit, hold, tail],
+    start: entryBar[0],
+    end: tail[0],
+  };
+  position.record = seedTradeRecord('NQ');
+  const state = seedActiveState('NQ', customSession, {
+    settings: {
+      capital: { TWD: 3000000, USD: 100000, STOCK: 0 },
+      start: 'us', atm: { ...E.defaultATM('NQ'), be: true, auto: false,
+        legs: [{ stop: 2, target: 4 }, { stop: 3, target: 6 }, { stop: 4, target: 8 }] },
+      atmBook: {},
+    },
+  });
+  state.settings.atmBook.NQ = state.settings.atm;
+  state.active.index = 1;
+  state.active.cursor = hit[0];
+  state.active.lastBar = hit.slice();
+  state.active.lastDay = customSession.day;
+  state.active.position = position;
+  state.rounds[0].trades = 1;
+  // 用 custom CSV 槽覆寫 NQ 行情，避免載入真實大波段。
+  const d = await domDriver(.999, htmlSource, {
+    storage: {
+      [E.storageKey]: JSON.stringify(state),
+      'manual-futures-practice.csv.v1': JSON.stringify({ NQ: [customSession] }),
+    },
+  });
+  try {
+    assert.match(await d.text('#orderState'), /持多單/);
+    assert.equal(await d.hidden('#flattenOne'), false);
+    await d.click('#flattenOne');
+    assert.match(await d.text('#orderState'), /平倉待成交/);
+    await d.click('#orderNext');
+    const saved = JSON.parse(d.storage.get(E.storageKey));
+    const pos = saved.active?.position;
+    assert.ok(pos, `應仍有持倉；orderState=${await d.text('#orderState')} notice=${await d.text('#notice')}`);
+    const openStops = pos.legs.filter(leg => !leg.exit).map(leg => leg.stop);
+    assert.ok(openStops.length >= 1, '應仍有未平倉口');
+    assert.ok(openStops.every(stop => stop === raised), '拉高後的停損不應被改回進場價');
+    assert.deepEqual(d.errors, []);
+    console.log('三口停利一口後拉高停損，再平一口：停損維持拉高值。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function endedRoundReloadQuietWorkflow() {
+  const session = marketData.NQ[0];
+  const state = seedActiveState('NQ', session, {
+    settings: { start: 'us', capital: { TWD: 0, USD: 100000, STOCK: 0 } },
+  });
+  state.active.ended = true;
+  state.rounds[0].ended = true;
+  state.rounds[0].early = false;
+  const d = await domDriver(.999, htmlSource, {
+    storage: { [E.storageKey]: JSON.stringify(state) },
+  });
+  try {
+    assert.doesNotMatch(await d.text('#notice'), /原回合行情已更新|沒有可用行情/);
+    assert.deepEqual(d.errors, []);
+    const saved = JSON.parse(d.storage.get(E.storageKey));
+    assert.equal(saved.active?.ended, true);
+    console.log('回合結束後重新整理：不出現錯誤警告。');
   } finally {
     await d.close();
   }
@@ -1275,6 +1814,17 @@ async function browserDriver() {
       retired: retiredActivePromptWorkflow,
       live: liveCatalogPersistenceWorkflow,
       worker: liveWorkerReplayWorkflow,
+      worker1101: liveWorkerOrder1101Workflow,
+      workerReplay: liveWorkerReplayOnlyWorkflow,
+      workerPersist: liveWorkerPersistRetryWorkflow,
+      incompleteToday: incompleteTodayExcludedWorkflow,
+      morningAfternoon: morningLoadAfternoonDrawWorkflow,
+      loadFailSwitch: loadFailSwitchKeepsRecordWorkflow,
+      abandonValue: abandonValuesLossWorkflow,
+      abandonNQ: () => abandonFuturesValuesWorkflow('NQ'),
+      abandonTX: () => abandonFuturesValuesWorkflow('TX'),
+      raisedStop: raisedStopSurvivesPartialFlattenWorkflow,
+      endedReload: endedRoundReloadQuietWorkflow,
       order: freshOrderFeedbackWorkflow,
     }[only];
     if (!selected) throw new Error('未知 WORKFLOW_ONLY=' + only);
@@ -1292,6 +1842,16 @@ async function browserDriver() {
     await searchWorkflow();
     await freshOrderFeedbackWorkflow();
     await liveWorkerReplayWorkflow();
+    await liveWorkerOrder1101Workflow();
+    await liveWorkerReplayOnlyWorkflow();
+    await liveWorkerPersistRetryWorkflow();
+    await morningLoadAfternoonDrawWorkflow();
+    await loadFailSwitchKeepsRecordWorkflow();
+    await abandonValuesLossWorkflow();
+    await abandonFuturesValuesWorkflow('NQ');
+    await abandonFuturesValuesWorkflow('TX');
+    await raisedStopSurvivesPartialFlattenWorkflow();
+    await endedRoundReloadQuietWorkflow();
     await liveWorkerDrawRaceWorkflow();
 
     await loadFailureKeepsActiveWorkflow();

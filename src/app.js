@@ -194,7 +194,8 @@
       if (!row) return null;
       const age = Date.now() - row.savedAt;
       const limit = row.afterClose ? 6 * 3600 * 1000 : 60 * 1000;
-      return age <= limit ? row.payload : null;
+      if (age > limit) return null;
+      return { ...row.payload, savedAt: row.savedAt };
     } catch {
       return null;
     }
@@ -238,33 +239,98 @@
       showLoad('');
     }
   }
+  const PRACTICE_SESSION_PREFIX = 'manual-futures-practice.active-session.v1.';
+
+  function practiceSessionKey(symbol) {
+    return PRACTICE_SESSION_PREFIX + symbol;
+  }
+
+  function persistPracticeSession() {
+    const a = active();
+    const source = session();
+    if (!a || !source || !E.isStock(a.symbol) || listedStock(a.symbol) || manifest[a.symbol]) return;
+    try {
+      localStorage.setItem(practiceSessionKey(a.symbol), JSON.stringify({
+        savedAt: Date.now(),
+        day: source.day,
+        catalog: liveCatalog[a.symbol] || { label: a.symbol },
+        session: source,
+      }));
+    } catch { /* 本機空間不足時略過，不影響當下練習 */ }
+  }
+
+  function readPracticeSession(symbol) {
+    try {
+      const raw = localStorage.getItem(practiceSessionKey(symbol));
+      if (!raw) return null;
+      const payload = JSON.parse(raw);
+      if (!payload?.session?.rows?.length) return null;
+      return payload;
+    } catch {
+      return null;
+    }
+  }
+
+  function clearPracticeSession(symbol) {
+    try { localStorage.removeItem(practiceSessionKey(symbol)); } catch { /* ignore */ }
+  }
+
+  function mergePracticeOverlay(symbol, sessions) {
+    const practiced = readPracticeSession(symbol);
+    if (!practiced?.session?.rows?.length) return sessions.slice();
+    rememberLiveCatalog(symbol, practiced.catalog || liveCatalog[symbol] || { label: symbol });
+    const list = sessions.slice();
+    const index = list.findIndex(item => item.id === practiced.session.id);
+    if (index >= 0) list[index] = practiced.session;
+    else list.push(practiced.session);
+    return list;
+  }
+
+  function usePracticeSessionOnly(symbol) {
+    const practiced = readPracticeSession(symbol);
+    if (!practiced?.session?.rows?.length) return null;
+    rememberLiveCatalog(symbol, practiced.catalog || liveCatalog[symbol] || { label: symbol });
+    // 單日備援加上標記，抽取前會重新抓取完整行情。
+    embedded[symbol] = [{
+      ...practiced.session,
+      practiceFallback: true,
+      fetchedAt: practiced.savedAt || Date.now(),
+    }];
+    return { status: 'ok', sessions: embedded[symbol] };
+  }
+
+  function stampFetchedSessions(sessions, fetchedAt = Date.now()) {
+    return (sessions || []).map(session => ({ ...session, fetchedAt: session.fetchedAt ?? fetchedAt }));
+  }
+
   async function restoreMarket(symbol) {
     if (!symbol) return { status: 'ok', sessions: [] };
     if (!E.isStock(symbol) || listedStock(symbol) || manifest[symbol]) return ensureLoaded(symbol);
+    // 先取完整快取／Worker 行情，再用本機保存的當日覆蓋同 id；只有抓不到才單用本機那天。
     const cached = await readQuoteCache(symbol);
     if (cached?.sessions?.length) {
       rememberLiveCatalog(symbol, cached.catalog || liveCatalog[symbol] || { label: symbol });
-      embedded[symbol] = cached.sessions;
-      return { status: 'ok', sessions: cached.sessions };
+      embedded[symbol] = mergePracticeOverlay(symbol, stampFetchedSessions(cached.sessions, cached.savedAt));
+      return { status: 'ok', sessions: embedded[symbol] };
     }
     if (WORKER_URL) {
-      const loaded = await loadLive(symbol);
-      // 開機還原抓不到時當缺行情，保留進行中回合；主動選股才顯示暫時抓不到。
-      return loaded.status === 'error' ? { status: 'missing', sessions: [] } : loaded;
+      const loaded = await loadLive(symbol, { quiet: true });
+      if (loaded.status === 'ok' && loaded.sessions.length) return loaded;
+      return usePracticeSessionOnly(symbol) || { status: 'missing', sessions: [] };
     }
-    return { status: 'missing', sessions: [] };
+    return usePracticeSessionOnly(symbol) || { status: 'missing', sessions: [] };
   }
-  async function loadLive(symbol) {
+  async function loadLive(symbol, { quiet = false } = {}) {
     if (listedStock(symbol) && manifest[symbol]) return ensureLoaded(symbol);
     if (!WORKER_URL) {
-      notice('即時抓取尚未啟用', true);
+      if (!quiet) notice('即時抓取尚未啟用', true);
       return { status: 'missing', sessions: [] };
     }
     const cached = await readQuoteCache(symbol);
     if (cached?.sessions?.length) {
       rememberLiveCatalog(symbol, cached.catalog);
-      embedded[symbol] = cached.sessions;
-      return { status: 'ok', sessions: cached.sessions };
+      embedded[symbol] = mergePracticeOverlay(symbol, stampFetchedSessions(cached.sessions, cached.savedAt));
+      return { status: 'ok', sessions: embedded[symbol] };
     }
     showLoad('正在即時抓取…');
     try {
@@ -279,12 +345,16 @@
       }
       const payload = await response.json();
       if (!response.ok || !payload?.sessions?.length || !payload.catalog) throw new Error('live');
+      const fetchedAt = Date.now();
+      payload.sessions = stampFetchedSessions(payload.sessions, fetchedAt);
       rememberLiveCatalog(symbol, payload.catalog);
-      embedded[symbol] = payload.sessions;
+      embedded[symbol] = mergePracticeOverlay(symbol, payload.sessions);
       await writeQuoteCache(symbol, payload);
-      return { status: 'ok', sessions: payload.sessions };
+      return { status: 'ok', sessions: embedded[symbol] };
     } catch {
-      notice('暫時抓不到，稍後再試', true);
+      const fallback = usePracticeSessionOnly(symbol);
+      if (fallback) return fallback;
+      if (!quiet) notice('暫時抓不到，稍後再試', true);
       return { status: 'error', sessions: [] };
     } finally {
       showLoad('');
@@ -318,8 +388,17 @@
     box.replaceChildren(...buttons);
     box.hidden = buttons.length === 0;
   }
+  function hasUnfinishedActive() {
+    const a = active();
+    return Boolean(a && !a.ended);
+  }
+
   async function chooseStock(symbol, live = false) {
-    if (readOnly || running() || document.body.dataset.busy === '1') return;
+    if (readOnly || document.body.dataset.busy === '1') return;
+    if (hasUnfinishedActive()) {
+      notice('請先結束目前回合，再改選商品。進行中的持倉不會無聲消失。', true);
+      return;
+    }
     document.body.dataset.busy = '1';
     $('draw').disabled = true;
     try {
@@ -335,7 +414,7 @@
         }
       }
       // 載入期間若已開始回合或被改成唯讀，不可清掉進行中狀態。
-      if (readOnly || running()) return;
+      if (readOnly || hasUnfinishedActive()) return;
       const s = settings();
       s.atmBook = { ...s.atmBook, [s.symbol]: s.atm };
       s.symbol = symbol;
@@ -394,7 +473,7 @@
     const basis = E.practicePlan(settings().atm, product, available(symbol), source, active().index, symbol);
     if (atFinalBar()) return basis;
     const estimate = plan => [1, -1].filter(side => !stockOrderIssue(source, side)).map(direction => {
-      const value = Execution.estimateOrder(symbol, product, direction, quote, plan, rules, source.limits);
+      const value = Execution.estimateOrder(symbol, product, direction, quote, plan, rules, sessionTradeLimits(source, product));
       return { direction, ...value };
     });
     const initial = estimate(basis.plan);
@@ -543,10 +622,12 @@
     $('start').querySelector('[value="us"]').hidden = market === 'stock';
     $('fixedWrap').hidden = s.start !== 'fixed';
     $('periodBWrap').hidden = s.layout === 'single';
-    $('symbol').disabled = readOnly || running();
-    $('market').disabled = readOnly || running();
-    $('start').disabled = readOnly || running();
-    $('fixed').disabled = readOnly || running();
+    const lockProduct = readOnly || hasUnfinishedActive();
+    $('symbol').disabled = lockProduct;
+    $('market').disabled = lockProduct;
+    $('start').disabled = lockProduct;
+    $('fixed').disabled = lockProduct;
+    if ($('stockSearch')) $('stockSearch').disabled = lockProduct;
     refreshRemaining();
     for (const id of ['layout', 'periodA', 'periodB', 'speed']) $(id).disabled = readOnly;
     $('charts').dataset.layout = s.layout;
@@ -697,11 +778,86 @@
     el.classList.toggle('active', Boolean(isActive));
   }
 
+  function estimatedFields(source) {
+    return Array.isArray(source?.estimated) ? source.estimated : source?.estimated ? ['limits', 'dayTrade', 'shortAllowed'] : [];
+  }
+
+  function estimatedLimits(source) {
+    return estimatedFields(source).includes('limits') || source?.estimated === true;
+  }
+
+  function leveragedOrUnlimitedSymbol(symbol = currentSymbol()) {
+    // 常見 ±20% 槓桿／反向 ETF，或代號結尾 L／R 的無固定 10% 漲跌幅標的。
+    return E.isStock(symbol) && /[LR]$/i.test(symbol);
+  }
+
+  function estimatedBand(source, product) {
+    if (!estimatedLimits(source) || !product || product.kind !== 'stock') return null;
+    const settlement = Number(source?.limits?.settlement);
+    if (!Number.isFinite(settlement) || settlement <= 0) return null;
+    return E.stockLimits(settlement, product);
+  }
+
+  function estimatedLimitsExceeded(source, product) {
+    if (!estimatedLimits(source) || !Array.isArray(source?.rows)) return false;
+    let band = estimatedBand(source, product);
+    if (!band) {
+      // stockLimits 無法取整時改用來源上下限；仍不可用則整天僅供回放。
+      const up = Number(source.limits?.up);
+      const down = Number(source.limits?.down);
+      if (!Number.isFinite(up) || !Number.isFinite(down) || down <= 0 || up < down) return true;
+      band = { up, down };
+    }
+    return source.rows.some(row => [1, 2, 3, 4].some(index => {
+      const value = row[index];
+      return Number.isFinite(value) && (value < band.down || value > band.up);
+    }));
+  }
+
+  function snapSessionLimits(source, product) {
+    if (!source?.limits || !product || product.kind !== 'stock') return source?.limits ?? null;
+    if (leveragedOrUnlimitedSymbol(source.symbol || currentSymbol())) return null;
+    if (estimatedLimitsExceeded(source, product)) return null;
+    const settlement = Number(source.limits.settlement);
+    const estimated = estimatedLimits(source);
+    // 只有標成估算的來源才依昨收 ±10% 重算；官方漲跌停保留原值，只校正升降單位。
+    if (estimated && Number.isFinite(settlement) && settlement > 0) {
+      const computed = E.stockLimits(settlement, product);
+      if (computed) {
+        return { ...source.limits, up: computed.up, down: computed.down, settlement: computed.settlement };
+      }
+      // 估算卻算不出合法 ±10% 帶 → 僅供回放。
+      return null;
+    }
+    const down = E.snapPrice(source.limits.down, 1, product);
+    const up = E.snapPrice(source.limits.up, -1, product);
+    if (Number.isFinite(down) && Number.isFinite(up) && down > 0 && up >= down) {
+      return { ...source.limits, up, down };
+    }
+    return null;
+  }
+
+  function sessionTradeLimits(source = session(), product = currentProduct()) {
+    return product?.kind === 'stock' ? snapSessionLimits(source, product) : source?.limits ?? null;
+  }
+
   function stockOrderIssue(source, direction) {
     if (!E.isStock(currentSymbol()) || !source) return '';
-    if (!source.limits) return '當日上下限缺可核對的基準，僅供回放';
-    if (source.dayTrade !== true) return '當日現股當沖資格未開放或未核實，僅供回放';
-    if (direction < 0 && source.shortAllowed !== true) return '當日先賣後買未開放或未核實';
+    const product = currentProduct();
+    if (leveragedOrUnlimitedSymbol()) {
+      return '槓桿／反向或無固定漲跌幅標的（代號結尾 L／R）不開放下單，僅供回放';
+    }
+    if (estimatedLimitsExceeded(source, product)) {
+      return '當日行情超出估算漲跌停（前收 ±10%）範圍，僅供回放';
+    }
+    const limits = snapSessionLimits(source, product);
+    if (!limits) return '當日上下限缺可核對的基準，僅供回放';
+    // 無當沖資料時依台股預設開放現股當沖練習；明確 false 才擋。
+    if (source.dayTrade === false) return '當日現股當沖資格未開放，僅供回放';
+    if (direction < 0) {
+      if (source.shortAllowed === false) return '當日先賣後買未開放';
+      if (source.shortAllowed !== true) return '當日先賣後買資格無資料，暫不開放';
+    }
     return '';
   }
 
@@ -741,8 +897,11 @@
     $('play').disabled = readOnly || !isRunning || Boolean(timer) || terminal;
     $('pause').disabled = !timer;
     $('next').disabled = readOnly || !isRunning;
-    $('finish').disabled = readOnly || (!isRunning && !stranded);
+    $('finish').disabled = readOnly || (!isRunning && !stranded && !loadFailed);
     $('finish').textContent = terminal ? '完成回合' : position ? '結束並平倉' : '結束本回合';
+    const showRetry = (stranded || loadFailed) && !readOnly;
+    $('retryQuote').hidden = !showRetry;
+    $('retryQuote').disabled = !showRetry;
     $('draw').disabled = readOnly || isRunning || hasActive;
     const orderDisabled = readOnly || !isRunning || Boolean(position || pending);
     $('long').disabled = orderDisabled || terminal || Boolean(stockOrderIssue(source, 1));
@@ -753,16 +912,33 @@
     $('entryActions').hidden = Boolean(position);
     $('positionActions').hidden = !position;
     const openLegs = position?.legs.filter(leg => !leg.exit) || [];
-    $('flatten').disabled = readOnly || !position || Boolean(pending);
+    const flattenable = openLegs.filter(leg => !leg.pendingExit);
+    const waitingExits = Boolean(position) && openLegs.length > 0 && flattenable.length === 0;
+    $('flatten').disabled = readOnly || !position || Boolean(pending) || waitingExits;
+    const showFlattenOne = Boolean(position) && flattenable.length > 1;
+    $('flattenOne').hidden = !showFlattenOne && !waitingExits;
+    $('flattenOne').disabled = readOnly || !showFlattenOne || Boolean(pending) || waitingExits;
     $('moveBreakeven').disabled = readOnly || !position || Boolean(pending) ||
       openLegs.every(leg => leg.stop === position.entry);
-    if (position && current && isNew(position)) {
+    const oneLabel = stock
+      ? (position?.direction < 0 ? '買回 1 張' : '平掉 1 張')
+      : '平掉 1 口';
+    if (waitingExits) {
+      $('flatten').textContent = '全部平倉（待解鎖）';
+      $('flattenOne').hidden = false;
+      $('flattenOne').textContent = '各口／張已掛平倉，等待解鎖';
+    } else if (position && current && isNew(position)) {
       const unreal = Execution.unrealized(position, current[4]);
       const sign = unreal > 0 ? '+' : '';
       const points = ((current[4] - position.entry) * position.direction);
       $('flatten').textContent = `全部平倉：現在 ${unreal >= 0 ? '獲利' : '虧損'} ${sign}${shortMoney(points)} ${stock ? '元' : '點'}／${sign}${shortMoney(unreal)} ${product.currency}`;
+      if (showFlattenOne) {
+        const oneMoney = Math.round(points * product.point * 100) / 100;
+        $('flattenOne').textContent = `${oneLabel}：現在 ${oneMoney >= 0 ? '獲利' : '虧損'} ${sign}${shortMoney(points)} ${stock ? '元' : '點'}／${sign}${shortMoney(oneMoney)} ${product.currency}`;
+      }
     } else {
       $('flatten').textContent = '全部平倉';
+      if (showFlattenOne) $('flattenOne').textContent = oneLabel;
     }
     $('stopMinus').disabled = $('stopPlus').disabled = $('targetMinus').disabled =
       $('targetPlus').disabled = readOnly || !position || Boolean(pending) || !openLegs.length;
@@ -786,11 +962,16 @@
     const stopDistance = plan.legs?.[0]?.stop;
     const targetDistance = plan.legs?.[0]?.target;
     const distanceUnit = plan.unit === 'money' ? product.currency : (stock ? '元' : '點');
-    if (position) {
+    if (position && openLegs[0]) {
       $('stopPreviewLabel').textContent = '停損價';
       $('targetPreviewLabel').textContent = '停利價';
-      $('stopPreview').textContent = price(position.legs[0].stop, product);
-      $('targetPreview').textContent = price(position.legs[0].target, product);
+      $('stopPreview').textContent = price(openLegs[0].stop, product);
+      $('targetPreview').textContent = price(openLegs[0].target, product);
+    } else if (position) {
+      $('stopPreviewLabel').textContent = '停損價';
+      $('targetPreviewLabel').textContent = '停利價';
+      $('stopPreview').textContent = '—';
+      $('targetPreview').textContent = '—';
     } else {
       $('stopPreviewLabel').textContent = '停損距離';
       $('targetPreviewLabel').textContent = '停利距離';
@@ -809,7 +990,16 @@
     if (prepared?.shortStop) messages.push('停損小於振幅基準');
     if (prepared?.plan.auto && prepared.median != null) messages.push(`自動首${unit}停損 ${shortMoney(plan.legs[0].stop)} ${stock ? '元' : '點'} · 停利 ${shortMoney(plan.legs[0].target)} ${stock ? '元' : '點'}`);
     if (prepared?.costFloorDistance) messages.push(`按來回成本設定的停損下限 ${shortMoney(prepared.costFloorDistance)} ${stock ? '元' : '點'}`);
-    if (source?.limits) messages.push(`漲停 ${price(source.limits.up)} · 跌停 ${price(source.limits.down)}`);
+    const tradeLimits = sessionTradeLimits(source, product);
+    if (tradeLimits) {
+      messages.push(estimatedLimits(source)
+        ? `漲跌停為估算（±10%）：漲停 ${price(tradeLimits.up)} · 跌停 ${price(tradeLimits.down)}`
+        : `漲停 ${price(tradeLimits.up)} · 跌停 ${price(tradeLimits.down)}`);
+    } else if (stock && source) {
+      const longIssue = stockOrderIssue(source, 1);
+      if (longIssue) messages.push(longIssue);
+    }
+    if (waitingExits) messages.push('所有未平倉口／張已觸及日限待解鎖，暫不可再送平倉單');
     if (stock && source) {
       if (source.rows[0][0] > source.start) messages.push(`本日從 ${E.clock(source.rows[0][0])} 開始`);
       if (source.rows[0][6] === 'volume-missing') messages.push('開盤第一根成交量未提供');
@@ -817,8 +1007,13 @@
       if (opening?.status === 'mismatch') {
         messages.push(`開盤價與官方不符（來源 ${price(opening.sourceOpen)} 元，官方 ${price(opening.officialOpen)} 元）`);
       }
+      if (source.dayTrade !== true && !stockOrderIssue(source, 1)) {
+        messages.push(source.dayTrade === false
+          ? '當日現股當沖資格未開放'
+          : '當沖資格無資料，依台股預設開放現股當沖練習');
+      }
       const issue = stockOrderIssue(source, -1);
-      if (issue) messages.push(issue);
+      if (issue && issue !== stockOrderIssue(source, 1)) messages.push(issue);
       if (terminal || a.ended) {
         if (current?.[6] === 'auction') messages.push('13:30 收盤集合競價');
         else if (!source.closeAuction?.available) messages.push('缺 13:30 撮合資料，最晚可回放至最後可得行情');
@@ -841,7 +1036,6 @@
       : (position ? '持倉中' : '—');
     const gate = $('orderGate');
     const longIssue = isRunning ? stockOrderIssue(source, 1) : '';
-    const shortIssue = isRunning ? stockOrderIssue(source, -1) : '';
     if (!isRunning && !readOnly) {
       gate.hidden = false;
       gate.textContent = '請先按上方「開始練習」抽出一天行情，才能下單。';
@@ -851,12 +1045,16 @@
       const pendingText = pending.side
         ? `已送出${pending.side > 0 ? '買' : '賣'}單，下一根 K 棒開盤成交。可按下方「下一根」，或上面的播放／下一根。` +
           (blankLabel(pending.record?.reason) === BLANK_LABEL ? '理由可事後補填。' : '')
-        : '平倉單已送出，下一根 K 棒開盤成交。可按下方「下一根」。';
+        : (Number.isInteger(pending.quantity)
+          ? `平倉單已送出（1 ${unit}），下一根 K 棒開盤成交。可按下方「下一根」。`
+          : '平倉單已送出，下一根 K 棒開盤成交。可按下方「下一根」。');
       gate.textContent = pendingText;
       showOrderFeedback(pendingText);
     } else if (isRunning && position) {
       gate.hidden = false;
-      gate.textContent = '目前有持倉。可用下方「全部平倉」，或等停損／停利自動出場；也可調整停損停利。';
+      gate.textContent = openLegs.length > 1
+        ? `目前有持倉。可用下方「全部平倉」或「${stock ? (position.direction < 0 ? '買回 1 張' : '平掉 1 張') : '平掉 1 口'}」，或等停損／停利自動出場。`
+        : '目前有持倉。可用下方「全部平倉」，或等停損／停利自動出場；也可調整停損停利。';
       const el = $('orderFeedback');
       el.textContent = orderMessage;
       el.hidden = !orderMessage;
@@ -865,10 +1063,9 @@
       gate.hidden = false;
       gate.textContent = '已到最後一根，無法再開新單。請按「完成回合」。';
       if (!orderMessage) showOrderFeedback('已到最後一根，不能再開新單。', true);
-    } else if (isRunning && (longIssue || shortIssue)) {
+    } else if (isRunning && longIssue) {
       gate.hidden = false;
-      gate.textContent = [longIssue, shortIssue].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i)
-        .join('｜') + '。若只是回放行情，仍可按播放／下一根查看。';
+      gate.textContent = longIssue + '。若只是回放行情，仍可按播放／下一根查看。';
       if (!orderMessage) showOrderFeedback(gate.textContent, true);
     } else {
       gate.hidden = true;
@@ -909,8 +1106,18 @@
     renderReasonEditor();
     const entries = coverage.filter(row => row.symbol === symbol);
     $('dataHint').textContent = source ? `行情來源 · ${source.source}` :
-      entries.map(({ source: label, stats }) => stats.days ? `${label} · ${stats.days} 個交易日` : label).join(' ／ ');
-    if (source?.estimated) $('dataHint').textContent += ' · 漲跌停與當沖資格未經官方核對';
+      showRetry
+        ? (loadFailed
+          ? '行情讀取失敗。可按「重新抓取行情」，或結束本回合（會先保存已有交易）。'
+          : '暫時抓不到行情。可按「重新抓取行情」；結束本回合會先保存已有交易。')
+        : entries.map(({ source: label, stats }) => stats.days ? `${label} · ${stats.days} 個交易日` : label).join(' ／ ');
+    if (source && (estimatedLimitsExceeded(source, product) || leveragedOrUnlimitedSymbol(symbol))) {
+      $('dataHint').textContent += ' · ' + (stockOrderIssue(source, 1) || '僅供回放');
+    } else if (source?.estimated) {
+      $('dataHint').textContent += estimatedFields(source).includes('limits') || source.estimated === true
+        ? ' · 漲跌停為估算（±10%）；當沖資格未經官方核對'
+        : ' · 漲跌停與當沖資格未經官方核對';
+    }
     progress();
     scheduleCharts();
   }
@@ -1164,6 +1371,20 @@
     return true;
   }
 
+  function incompleteSessionData(candidate) {
+    // 只排除「抓取當天且在 13:30 前抓到」的那一天；冷門股歷史日不因最後一根較早而被誤判。
+    if (!candidate?.rows?.length) return true;
+    if (!candidate.fetchedAt) return false;
+    const when = new Date(candidate.fetchedAt);
+    if (!Number.isFinite(when.getTime())) return false;
+    const taipei = new Date(when.toLocaleString('en-US', { timeZone: 'Asia/Taipei' }));
+    const y = taipei.getFullYear();
+    const m = String(taipei.getMonth() + 1).padStart(2, '0');
+    const d = String(taipei.getDate()).padStart(2, '0');
+    if (`${y}-${m}-${d}` !== candidate.day) return false;
+    return taipei.getHours() * 60 + taipei.getMinutes() < 13 * 60 + 30;
+  }
+
   function drawCandidates(s) {
     const groups = new Map();
     const seenDays = new Set();
@@ -1180,6 +1401,7 @@
     const fresh = new Map();
     const sessions = available(s.symbol);
     for (const candidate of sessions) {
+      if (E.isStock(s.symbol) && incompleteSessionData(candidate)) continue;
       const index = E.startingIndex(candidate, s);
       if (index < 0) continue;
       if (!groups.has(candidate.day)) groups.set(candidate.day, []);
@@ -1208,8 +1430,16 @@
 
   async function draw() {
     if (readOnly || running()) return;
-    const loaded = await ensureLoaded(settings().symbol);
     const s = settings();
+    // 僅有單日備援時，抽取前先重新抓取完整行情。
+    if (E.isStock(s.symbol) && !listedStock(s.symbol) && !manifest[s.symbol] && WORKER_URL) {
+      const current = available(s.symbol);
+      if (current.length === 1 && current[0].practiceFallback) {
+        delete embedded[s.symbol];
+        await loadLive(s.symbol);
+      }
+    }
+    const loaded = await ensureLoaded(settings().symbol);
     if (loaded.status === 'error') {
       notice('行情暫時讀不到，請稍後再試。', true);
       return;
@@ -1237,13 +1467,16 @@
     const eligible = leastSeen.length > 1 ? leastSeen.filter(day => day !== previous) : leastSeen;
     const selected = groups.get(eligible[Math.floor(Math.random() * eligible.length)]);
     const { candidate, index, exposure, crossRevealed, warmupRevealed } = selected[Math.floor(Math.random() * selected.length)];
-    const firstMinute = candidate.rows[index][0];
+    const firstRow = candidate.rows[index];
+    const firstMinute = firstRow[0];
     state.active = { id: uid(), symbol: s.symbol, key: candidate.id, contract: candidate.contract,
-      index, cursor: firstMinute,
+      index, cursor: firstMinute, lastBar: firstRow.slice(), lastDay: candidate.day,
+      lastLimits: sessionTradeLimits(candidate, E.productFor(s.symbol, candidate.day)),
       position: null, shadows: [], pending: null, ended: false };
     state.rounds.push({ id: active().id, ...exposure, marketTo: firstMinute, crossRevealed, warmupRevealed,
       warmupTracking: true, warmupSeen: [],
       drawNumber: (seen.get(candidate.day) || 0) + 1, played: 1, trades: 0, ended: false, revision: 1 });
+    persistPracticeSession();
     $('reason').value = '';
     method = '';
     methods();
@@ -1375,8 +1608,10 @@
     if (direction) {
       const warning = [orderRisk(prepared.plan, direction).warning,
         costWarnings(prepared.costs?.find(item => item.direction === direction))].filter(Boolean).join('、');
+      const tradeRecord = recordBase('trade', reason, selected, prepared);
+      tradeRecord.limitsEstimated = E.isStock(active().symbol) ? estimatedLimits(session()) : false;
       active().pending = { side: direction, atm: prepared.plan, rules: E.executionRules(settings(), currentSymbol()),
-        record: recordBase('trade', reason, selected, prepared) };
+        record: tradeRecord };
       if (prepared.basePlan.auto && prepared.basePlan.costFloor) active().pending.basePlan = prepared.basePlan;
       active().lastTrade = null;
       active().lastObserve = null;
@@ -1402,12 +1637,19 @@
     if (direction) $('pendingNext').scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
   }
 
-  function queueFlatten() {
+  function queueFlatten(one = false) {
     if (readOnly || !running() || atFinalBar() || !active().position || active().pending) return;
-    const open = active().position.legs.filter(leg => !leg.exit);
-    if (!open.length) return;
-    active().pending = { end: false };
-    const message = '平倉單已送出，下一根 K 棒開盤成交（含滑價）。';
+    const open = active().position.legs.filter(leg => !leg.exit && !leg.pendingExit);
+    if (!open.length) {
+      showOrderFeedback('所有未平倉口／張已掛平倉等待解鎖，暫不可再送單。');
+      return;
+    }
+    if (one && open.length <= 1) return;
+    active().pending = { end: false, quantity: one ? 1 : null };
+    const unit = E.unitOf(active().symbol);
+    const message = one
+      ? `平倉單已送出（1 ${unit}），下一根 K 棒開盤成交（含滑價）。`
+      : '平倉單已送出，下一根 K 棒開盤成交（含滑價）。';
     notice(message);
     showOrderFeedback(message);
     save();
@@ -1415,15 +1657,46 @@
     $('pendingNext').scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
   }
 
+  function syncOpenLevels(position, mutate) {
+    for (const branch of [position, position.alternate].filter(Boolean)) {
+      for (const leg of branch.legs) {
+        if (leg.exit) continue;
+        mutate(leg);
+      }
+    }
+  }
+
+  function breakEvenArmed(position) {
+    if (!position?.atm?.be) return false;
+    return [position, position.alternate].filter(Boolean).some(branch => {
+      const trigger = branch.legs.find(leg => !leg.exit || leg.exit?.reason !== 'manual');
+      return trigger?.exit?.reason === 'target';
+    });
+  }
+
+  function syncBreakEvenStops(position) {
+    if (!position?.atm?.be) return;
+    for (const branch of [position, position.alternate].filter(Boolean)) {
+      const trigger = branch.legs.find(leg => !leg.exit || leg.exit?.reason !== 'manual');
+      if (trigger?.exit?.reason !== 'target') continue;
+      for (const leg of branch.legs) {
+        if (leg.exit || leg.pendingExit) continue;
+        // 只把較不利的停損移到進場價，不把已較有利的停損往回移。
+        const improve = position.direction > 0 ? leg.stop < position.entry : leg.stop > position.entry;
+        if (improve) leg.stop = position.entry;
+      }
+    }
+  }
+
   function moveStopsToBreakeven() {
     const position = active()?.position;
     if (readOnly || !position || active().pending) return;
     let changed = 0;
-    for (const leg of position.legs) {
-      if (leg.exit || leg.stop === position.entry) continue;
+    syncOpenLevels(position, leg => {
+      if (leg.stop === position.entry) return;
       leg.stop = position.entry;
       changed++;
-    }
+    });
     if (!changed) {
       showOrderFeedback('停損已在保本，不用再移。');
       return;
@@ -1439,23 +1712,26 @@
     const position = active()?.position;
     if (readOnly || !position || active().pending) return;
     const product = currentProduct();
-    const tick = product.tick;
     const open = position.legs.filter(leg => !leg.exit);
     if (!open.length) return;
-    for (const leg of open) {
+    syncOpenLevels(position, leg => {
       if (kind === 'stop') {
-        const next = Number((leg.stop + direction * tick).toFixed(product.decimals));
+        const next = product.kind === 'stock'
+          ? E.moveTicks(leg.stop, direction, product)
+          : Number((leg.stop + direction * product.tick).toFixed(product.decimals));
         // 停損不可穿越進場價到獲利側反方向過頭；至少留在合理一側
-        if (position.direction > 0 && next >= leg.target) continue;
-        if (position.direction < 0 && next <= leg.target) continue;
+        if (position.direction > 0 && next >= leg.target) return;
+        if (position.direction < 0 && next <= leg.target) return;
         leg.stop = next;
       } else {
-        const next = Number((leg.target + direction * tick).toFixed(product.decimals));
-        if (position.direction > 0 && next <= leg.stop) continue;
-        if (position.direction < 0 && next >= leg.stop) continue;
+        const next = product.kind === 'stock'
+          ? E.moveTicks(leg.target, direction, product)
+          : Number((leg.target + direction * product.tick).toFixed(product.decimals));
+        if (position.direction > 0 && next <= leg.stop) return;
+        if (position.direction < 0 && next >= leg.stop) return;
         leg.target = next;
       }
-    }
+    });
     save();
     renderPractice();
     scheduleCharts();
@@ -1474,7 +1750,7 @@
     const order = a.pending;
     if (!order) return;
     a.pending = null;
-    const limits = session().limits;
+    const limits = sessionTradeLimits();
     const auction = row[6] === 'auction';
     if (order.side) {
       if (auction) {
@@ -1501,19 +1777,51 @@
       a.position.record = order.record;
       const current = round();
       if (current) { current.trades++; current.revision++; }
+      persistPracticeSession();
       notice('市價進場 ' + price(a.position.entry) + liquidity(a.position, row, a.position.legs.length, '進場'));
     } else if (a.position) {
+      const flattenQty = Number.isInteger(order.quantity) ? order.quantity : null;
+      const unit = E.unitOf(a.symbol);
       if (isNew(a.position)) {
         if (auction) a.position.record.closeData = 'auction';
-        const quantity = a.position.legs.filter(leg => !leg.exit).length;
-        const closed = Execution.flatten(a.position, row, 'manual', limits, auction, ticks?.[0]?.[0]);
-        const filled = quantity - a.position.legs.filter(leg => !leg.exit).length;
+        const before = a.position.legs.filter(leg => !leg.exit).length;
+        const armedBefore = breakEvenArmed(a.position);
+        const closed = Execution.flatten(a.position, row, 'manual', limits, auction, ticks?.[0]?.[0], flattenQty);
+        const filled = before - a.position.legs.filter(leg => !leg.exit).length;
         const warning = liquidity(a.position, row, filled, '手動平倉');
-        if (closed) commitTrade(true);
-        notice((closed ? '手動平倉已成交。' : '單向觸及日限，平倉委託等待解鎖。') + warning);
+        if (a.position.flattenStatus === 'invalid' && !filled) {
+          // 價格無效：還原 pending，下一根再試，避免清掉委託後什麼都不做。
+          a.pending = order;
+          notice('這一根報價無效，平倉單保留到下一根再試。' + warning, true);
+          showOrderFeedback('平倉單因報價無效暫未成交，已保留委託。');
+          return;
+        }
+        if (closed) {
+          commitTrade(true);
+          notice('手動平倉已成交。' + warning);
+          showOrderFeedback(`已平掉 ${before} ${unit}。` + warning);
+        } else if (filled) {
+          // 只有這次平倉讓保本條件從未成立變成成立時才移動停損。
+          if (!armedBefore && breakEvenArmed(a.position)) syncBreakEvenStops(a.position);
+          notice(`已平掉 ${filled} ${unit}，其餘繼續持倉。` + warning);
+          showOrderFeedback(`已平掉 ${filled} ${unit}，其餘繼續持倉。` + warning);
+        } else if (a.position.flattenStatus === 'locked') {
+          notice('單向觸及日限，平倉委託等待解鎖。' + warning);
+          showOrderFeedback('平倉單已掛出，等待日限解鎖。' + warning);
+        } else notice('平倉單未成交。' + warning, true);
       } else {
-        E.flatten(a.position, row, 'manual');
-        commitTrade(true);
+        const before = a.position.legs.filter(leg => !leg.exit).length;
+        const armedBefore = breakEvenArmed(a.position);
+        E.flatten(a.position, row, 'manual', flattenQty);
+        const filled = before - a.position.legs.filter(leg => !leg.exit).length;
+        if (filled && !armedBefore && breakEvenArmed(a.position)) syncBreakEvenStops(a.position);
+        if (a.position.legs.every(leg => leg.exit)) {
+          commitTrade(true);
+          showOrderFeedback(`已平掉 ${filled || before} ${unit}。`);
+        } else if (filled) {
+          notice(`已平掉 ${filled} ${unit}，其餘繼續持倉。`);
+          showOrderFeedback(`已平掉 ${filled} ${unit}，其餘繼續持倉。`);
+        }
       }
     }
     if (order.end) {
@@ -1546,17 +1854,26 @@
       time: E.clock(position.entryAt / 60000),
     } : {
       legacy: true, direction: position.direction, entry: position.entry,
+      complete: position.legs.every(leg => leg.exit),
       legs: position.legs.map(({ exit, ...leg }) => {
+        if (!exit) return { ...leg, exit: null };
         const { minute, ...fill } = exit;
-        return { ...leg, exit: { ...fill, time: E.clock(minute + 1) } };
+        return { ...leg, exit: { ...fill, time: E.clock((minute ?? 0) + 1) } };
       }),
     };
+    const source = session();
+    const limitsEstimated = position.record?.limitsEstimated ?? previous?.limitsEstimated ??
+      (E.isStock(position.symbol) ? estimatedLimits(source) : false);
     const record = { ...position.record, ...details, day: previous?.day ?? null,
+      limitsEstimated: Boolean(limitsEstimated),
       legacy: !E.isFormal(position.record) || !isNew(position),
       bookedAt: previous?.bookedAt ?? new Date().toISOString(),
       revision: (previous?.revision || 0) + 1 };
+    // 寫入前檢查，避免帶 mark 的海外期貨等紀錄之後整份讀取失敗。
+    E.checkedRecord(E.isFormal(record) && record?.entryPrecision !== 'close'
+      ? record : { ...record, legacy: true });
     state.records = E.mergeLedger(state.records, [record]);
-    if (active().lastTrade?.id === record.id || active().position?.record.id === record.id) active().lastTrade = record;
+    if (active()?.lastTrade?.id === record.id || active()?.position?.record.id === record.id) active().lastTrade = record;
   }
 
   function commitTrade(force = false) {
@@ -1566,12 +1883,13 @@
     writeTrade(position);
     if (isNew(position) && Execution.done(position) && !Execution.alternativeDone(position)) a.shadows.push(position);
     a.position = null;
+    showOrderFeedback('出場已記入練習紀錄。');
     return true;
   }
 
   function liquidateAtClose(atEnd) {
     const a = active();
-    const limits = session().limits;
+    const limits = sessionTradeLimits();
     const reason = atEnd ? 'close' : 'manual';
     const title = atEnd ? '收盤平倉' : '手動平倉';
     const closeData = E.isStock(a.symbol) && atEnd ? (latest()[6] === 'auction' ? 'auction' : 'last-bar') : null;
@@ -1614,6 +1932,7 @@
         record.revision = (record.revision || 0) + 1;
       }
     }
+    clearPracticeSession(a.symbol);
     stop();
     save();
     syncToolbar();
@@ -1622,6 +1941,53 @@
         ' 尚未成交的進場委託已取消並留在回合紀錄。' : '') +
       (a.lastTrade?.mark ? ' 鎖死未平倉已按最後價估值。' :
         a.lastTrade?.complete === false ? ' 未平倉部位沒有可用的結束估值。' : ''));
+    renderPractice();
+  }
+
+  function reconcileActiveSession() {
+    const a = active();
+    if (!a) return { ok: false, reason: 'none' };
+    // 已正常結束的回合跳過對位檢查，避免重整後誤報警告。
+    if (a.ended) return { ok: true, reason: 'ended' };
+    const current = Object.hasOwn(E.products, a.symbol) ? session() : null;
+    if (!current || !latest()) return { ok: false, reason: 'missing' };
+    if (a.contract != null && a.contract !== current.contract) return { ok: false, reason: 'contract' };
+    if (a.cursor != null) {
+      const index = current.rows.findIndex(row => row[0] === a.cursor);
+      if (index < 0) return { ok: false, reason: 'cursor' };
+      a.index = index;
+    }
+    if (a.lastBar?.[0] !== latest()[0]) {
+      a.lastBar = latest().slice();
+      a.lastDay = current.day;
+      a.lastLimits = sessionTradeLimits(current);
+    }
+    if (persistenceIssue && /沒有可用行情|讀不到|重新抓取|暫時抓不到/.test(persistenceIssue)) {
+      persistenceIssue = '';
+    }
+    return { ok: true, reason: 'ok' };
+  }
+
+  async function retryQuote() {
+    const a = active();
+    if (readOnly || !a || a.ended) return;
+    const loaded = listedStock(a.symbol) || manifest[a.symbol]
+      ? await ensureLoaded(a.symbol)
+      : await loadLive(a.symbol);
+    if (loaded.status === 'ok' && loaded.sessions.length) {
+      const rebound = reconcileActiveSession();
+      if (rebound.ok) {
+        persistPracticeSession();
+        notice('行情已恢復，可繼續練習。');
+      } else {
+        notice('已抓到行情，但找不到原本的時段，請結束本回合後重抽。', true);
+      }
+    } else {
+      notice(listedStock(a.symbol) || manifest[a.symbol]
+        ? '行情讀取失敗，可再按「重新抓取行情」，或結束本回合（會先保存已有交易）。'
+        : '暫時抓不到，可再按「重新抓取行情」，或結束本回合（會先保存已有交易）。', true);
+    }
+    syncToolbar();
     renderPractice();
   }
 
@@ -1643,11 +2009,35 @@
     active().pending = null;
   }
 
+  function valuationRow(a = active()) {
+    return a?.lastBar || latest() || null;
+  }
+
   function abandonActive() {
     const a = active();
-    if (!a || a.ended) return;
+    if (!a || a.ended) return { valued: false };
+    let valued = false;
+    // 行情抓不到而結束前，先把持倉／對照情境寫入帳本，避免交易消失。
+    if (a.position) {
+      if (isNew(a.position)) {
+        const row = valuationRow(a);
+        if (row) {
+          for (const leg of a.position.legs) {
+            if (!leg.exit) leg.pendingExit ??= 'manual';
+          }
+          for (const leg of a.position.alternate?.legs || []) {
+            if (!leg.exit) leg.pendingExit ??= 'manual';
+          }
+          // 放棄回合強制估值，不要求剛好鎖死在日限。
+          Execution.markLocked(a.position, row, sessionTradeLimits() || a.lastLimits || null, true);
+        }
+      }
+      writeTrade(a.position);
+      valued = Boolean(a.lastTrade?.mark);
+      a.position = null;
+    }
+    for (const position of a.shadows || []) writeTrade(position);
     a.ended = true;
-    a.position = null;
     a.pending = null;
     a.shadows = [];
     const current = round();
@@ -1655,20 +2045,33 @@
       current.ended = true;
       current.early = true;
       current.revision = (current.revision || 0) + 1;
+      if (!current.day && a.lastDay) current.day = a.lastDay;
     }
+    for (const record of state.records) {
+      if (record.run === a.id) {
+        if (!record.day && a.lastDay) record.day = a.lastDay;
+        record.drawNumber = current?.drawNumber;
+        record.crossRevealed = current?.crossRevealed;
+        record.warmupRevealed = current?.warmupRevealed;
+        record.revision = (record.revision || 0) + 1;
+      }
+    }
+    clearPracticeSession(a.symbol);
     state.active = null;
     stop();
     save();
     syncToolbar();
     renderPractice();
+    return { valued };
   }
 
   function finishRound() {
     if (readOnly) return;
     if (active() && !active().ended && !session()) {
-      abandonActive();
+      const result = abandonActive();
       persistenceIssue = '';
-      notice('已結束本回合。這檔目前沒有可用行情。');
+      notice('已結束本回合。這檔目前沒有可用行情。' +
+        (result?.valued ? ' 未平倉已按最後可得價估值並記入績效。' : ''));
       return;
     }
     if (!running()) return;
@@ -1690,6 +2093,9 @@
     a.index++;
     const row = latest();
     a.cursor = row[0];
+    a.lastBar = row.slice();
+    a.lastDay = current.day;
+    a.lastLimits = sessionTradeLimits(current);
     const item = round();
     if (item) { item.played++; item.marketTo = row[0]; item.marketFrom ??= lastMinute; item.revision++; }
     const ticks = E.tickPath(current, a.index);
@@ -1709,7 +2115,7 @@
       return;
     }
     for (const position of shadows) {
-      Execution.advance(position, row, ticks, current.limits);
+      Execution.advance(position, row, ticks, sessionTradeLimits(current));
       if (Execution.alternativeDone(position)) {
         writeTrade(position);
         a.shadows = a.shadows.filter(other => other !== position);
@@ -1719,7 +2125,7 @@
       let warning = '';
       if (isNew(a.position)) {
         const count = a.position.legs.filter(leg => !leg.exit).length;
-        Execution.advance(a.position, row, ticks, current.limits);
+        Execution.advance(a.position, row, ticks, sessionTradeLimits(current));
         warning = liquidity(a.position, row, count - a.position.legs.filter(leg => !leg.exit).length, '盤中出場');
       } else E.settle(a.position, row);
       if (commitTrade()) notice('保護線已全數出場，練習紀錄已保存。' + warning);
@@ -1744,7 +2150,11 @@
       if (id === 'periodA') chartOffsets.A = 0;
       if (id === 'periodB') chartOffsets.B = 0;
     } else if (id === 'symbol' || id === 'market') {
-      if (running()) return;
+      if (hasUnfinishedActive()) {
+        notice('請先結束目前回合，再改選商品。', true);
+        syncToolbar();
+        return;
+      }
       const pool = value === 'stock' ? Object.keys(stockCatalog)
         : Object.keys(E.products).filter(code => E.marketOf(code) === value);
       const symbol = id === 'symbol' ? value :
@@ -2088,7 +2498,9 @@
   function performanceReport() {
     return Performance.build(state.records, settings().capital, {
       symbol: $('performanceSymbol').value, method: $('performanceMethod').value,
-      currency: $('performanceCurrency').value, market: $('performanceMarket').value, version: performanceVersions,
+      currency: $('performanceCurrency').value, market: $('performanceMarket').value,
+      limitsEstimated: $('performanceLimits')?.value || '',
+      version: performanceVersions,
     });
   }
 
@@ -2220,7 +2632,10 @@
     if (product.selectedOptions[0]?.disabled) product.value = '';
 
     const report = performanceReport();
-    $('performanceVersionLabel').textContent = '各帳戶的期望值按所選規則版本計算，權益依該帳戶的正式入帳紀錄。';
+    const estimatedTrades = report.rows.filter(row => row.record.limitsEstimated === true).length;
+    const officialTrades = report.rows.filter(row => row.record.limitsEstimated === false).length;
+    $('performanceVersionLabel').textContent =
+      `各帳戶的期望值按所選規則版本計算，權益依該帳戶的正式入帳紀錄。目前篩選：漲跌停估算 ${estimatedTrades} 筆／非估算 ${officialTrades} 筆。`;
     const accounts = report.groups.filter(group => group.kind === 'currency')
       .map(group => accountCard(group, report.accounts[group.accountKey]));
     $('performanceAccounts').replaceChildren(...accounts.map(item => item.card));
@@ -2296,7 +2711,8 @@
         detail.append(block);
       }
       const status = E.isFormal(r) ? (row.estimated ? ' · 含鎖死估值' : '') : ' · 試用';
-      const line = tableRow([r.symbol + ' · ' + action(r) + status + (r.ambiguous ? ' · 順序不明' : ''),
+      const limitsNote = r.limitsEstimated ? ' · 漲跌停為估算' : '';
+      const line = tableRow([r.symbol + ' · ' + action(r) + status + limitsNote + (r.ambiguous ? ' · 順序不明' : ''),
         [blankLabel(r.method), blankLabel(r.reason), row.version].filter(Boolean).join(' · '),
         `${row.legs.length} ${unit}`, fill(r.entry, r.entryAt, row.entryPrecision, r.time),
         fill(row.exitPrice, row.exitAt, row.exitPrecision) + ' · ' +
@@ -2354,8 +2770,8 @@
     const file = event.target.files[0];
     event.target.value = '';
     if (!file || readOnly) return;
-    if (running()) {
-      notice('請先結束目前回合再匯入。', true);
+    if (hasUnfinishedActive()) {
+      notice('請先結束目前回合再匯入。進行中的持倉不會無聲消失。', true);
       return;
     }
     const target = $('csvSymbol').value;
@@ -2364,7 +2780,7 @@
       if (file.size > 15 * 1024 * 1024) throw new Error('檔案超過 15 MB，請按日期分批匯入。');
       const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
       if (readOnly) return;
-      if (running()) throw new Error('請先結束目前回合再匯入。');
+      if (hasUnfinishedActive()) throw new Error('請先結束目前回合再匯入。');
       if (type === 'market') {
         const sessions = E.candlesFromCSV(text, target);
         const merged = new Map((custom[target] || []).map(s => [s.id, s]));
@@ -2440,10 +2856,12 @@
   $('pause').addEventListener('click', stop);
   $('next').addEventListener('click', step);
   $('finish').addEventListener('click', finishRound);
+  $('retryQuote').addEventListener('click', () => { retryQuote(); });
   $('long').addEventListener('click', () => decision(1));
   $('short').addEventListener('click', () => decision(-1));
   $('observe').addEventListener('click', () => decision(0));
-  $('flatten').addEventListener('click', () => queueFlatten());
+  $('flatten').addEventListener('click', () => queueFlatten(false));
+  $('flattenOne').addEventListener('click', () => queueFlatten(true));
   $('moveBreakeven').addEventListener('click', moveStopsToBreakeven);
   $('stopMinus').addEventListener('click', () => nudgeOpenLevel('stop', -1));
   $('stopPlus').addEventListener('click', () => nudgeOpenLevel('stop', 1));
@@ -2463,7 +2881,7 @@
     legForm([...legs, { ...legs.at(-1) }]);
   });
   $('reviewSymbol').addEventListener('change', renderReview);
-  for (const id of ['performanceMarket', 'performanceCurrency', 'performanceSymbol', 'performanceMethod']) {
+  for (const id of ['performanceMarket', 'performanceCurrency', 'performanceSymbol', 'performanceMethod', 'performanceLimits']) {
     $(id).addEventListener('change', renderPerformance);
   }
   $('performanceExport').addEventListener('click', () =>
@@ -2530,18 +2948,20 @@
         if (metrics && position) {
           const product = currentProduct();
           const raw = metrics.priceAt(event.offsetY);
-          const snapped = Number((Math.round(raw / product.tick) * product.tick).toFixed(product.decimals));
-          for (const leg of position.legs.filter(item => !item.exit)) {
+          const snapped = product.kind === 'stock'
+            ? E.snapPrice(raw, 0, product)
+            : Number((Math.round(raw / product.tick) * product.tick).toFixed(product.decimals));
+          syncOpenLevels(position, leg => {
             if (dragLevel.kind === 'stop') {
-              if (position.direction > 0 && snapped >= leg.target) continue;
-              if (position.direction < 0 && snapped <= leg.target) continue;
+              if (position.direction > 0 && snapped >= leg.target) return;
+              if (position.direction < 0 && snapped <= leg.target) return;
               leg.stop = snapped;
             } else {
-              if (position.direction > 0 && snapped <= leg.stop) continue;
-              if (position.direction < 0 && snapped >= leg.stop) continue;
+              if (position.direction > 0 && snapped <= leg.stop) return;
+              if (position.direction < 0 && snapped >= leg.stop) return;
               leg.target = snapped;
             }
-          }
+          });
           renderPractice();
         }
       }
@@ -2565,7 +2985,7 @@
     const settingLoad = await restoreMarket(settings().symbol);
     const activeLoad = active() ? await restoreMarket(active().symbol) : { status: 'ok', sessions: [] };
     if (settingLoad.status === 'error' || activeLoad.status === 'error') {
-      persistenceIssue = '行情暫時讀不到，請稍後再試。可重新整理頁面再試。';
+      persistenceIssue = '行情暫時讀不到。可按「重新抓取行情」，或結束本回合（會先保存已有交易）。';
       updateCoverage();
       syncToolbar();
       methods();
@@ -2577,16 +2997,30 @@
     let invalidActive = false;
     if (active()) {
       const a = active();
-      const current = Object.hasOwn(E.products, a.symbol) ? session() : null;
-      if (current && a.cursor != null) a.index = current.rows.findIndex(row => row[0] === a.cursor);
-      const contractChanged = a.contract != null && a.contract !== current?.contract;
       a.shadows ||= [];
+      const rebound = reconcileActiveSession();
+      const current = Object.hasOwn(E.products, a.symbol) ? session() : null;
+      const contractChanged = a.contract != null && a.contract !== current?.contract;
       if (retiredStock(a.symbol) && (!current || !latest() || a.symbol !== settings().symbol)) {
         persistenceIssue = `${a.symbol} 這檔已不在清單。請自行按「結束本回合」結束進行中的練習。`;
-      } else if (E.isStock(a.symbol) && !listedStock(a.symbol) && (!current || !latest())) {
-        persistenceIssue = `${a.symbol} 目前沒有可用行情。請自行按「結束本回合」結束進行中的練習。`;
-      } else if (!current || !latest() || contractChanged || a.symbol !== settings().symbol) {
-        if (a.position && isNew(a.position)) writeTrade(a.position);
+      } else if (E.isStock(a.symbol) && !listedStock(a.symbol) && (!rebound.ok || !latest())) {
+        persistenceIssue = `${a.symbol} 目前沒有可用行情。可按「重新抓取行情」，或結束本回合（會先保存已有交易）。`;
+      } else if (!rebound.ok || contractChanged || a.symbol !== settings().symbol) {
+        if (a.position) {
+          if (isNew(a.position)) {
+            const row = valuationRow(a);
+            if (row) {
+              for (const leg of a.position.legs) {
+                if (!leg.exit) leg.pendingExit ??= 'manual';
+              }
+              for (const leg of a.position.alternate?.legs || []) {
+                if (!leg.exit) leg.pendingExit ??= 'manual';
+              }
+              Execution.markLocked(a.position, row, a.lastLimits || null, true);
+            }
+          }
+          writeTrade(a.position);
+        }
         for (const position of a.shadows) writeTrade(position);
         state.active = null;
         invalidActive = true;

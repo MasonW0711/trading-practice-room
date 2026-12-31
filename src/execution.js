@@ -255,10 +255,15 @@ const Execution = (() => {
     return quantity;
   }
 
+  function firstNonManualLeg(legs) {
+    return legs.find(leg => !leg.exit || leg.exit.reason !== 'manual') ?? null;
+  }
+
   function checkPrice(position, branch, quote, at, precision, limits) {
     const { legs } = branch;
     const side = -position.direction;
-    const moveToBreakEven = position.atm.be && !legs[0].exit;
+    const trigger = firstNonManualLeg(legs);
+    const moveToBreakEven = position.atm.be && trigger && !trigger.exit;
     const fills = [];
     for (const leg of legs) {
       if (leg.exit) continue;
@@ -282,7 +287,7 @@ const Execution = (() => {
       if (!leg.exit) measure(position, leg, quote, at, precision, 1);
     }
 
-    if (moveToBreakEven && legs[0].exit?.reason === 'target') {
+    if (moveToBreakEven && trigger.exit?.reason === 'target') {
       for (const leg of legs) {
         if (!leg.exit && !leg.pendingExit) leg.stop = position.entry;
       }
@@ -316,9 +321,10 @@ const Execution = (() => {
     const adverse = position.direction > 0 ? low : high;
     const favorable = position.direction > 0 ? high : low;
     const closeAt = closeTime(row);
+    const trigger = firstNonManualLeg(legs);
     checkPrice(position, branch, open, minute * msPerMinute, 'open', limits);
     if (!preferStop) {
-      const adverseBeforeBreakEven = position.atm.be && !legs[0].exit &&
+      const adverseBeforeBreakEven = position.atm.be && trigger && !trigger.exit &&
         legs.every(leg => leg.exit || (!leg.pendingExit && position.direction * (adverse - leg.stop) > 0));
       const first = adverseBeforeBreakEven ? adverse : favorable;
       const second = adverseBeforeBreakEven ? favorable : adverse;
@@ -329,13 +335,14 @@ const Execution = (() => {
     }
 
     let quote = movePrice(position, branch, open, adverse, closeAt, limits);
-    const firstTarget = targetTrigger(position, legs[0], limits);
-    if (position.atm.be && !legs[0].exit && legs.slice(1).some(leg => !leg.exit) &&
+    const firstTarget = trigger ? targetTrigger(position, trigger, limits) : null;
+    if (position.atm.be && trigger && !trigger.exit && legs.some(leg => !leg.exit && leg !== trigger) &&
+        firstTarget != null &&
         position.direction * (favorable - firstTarget) >= 0 &&
         position.direction * (adverse - position.entry) <= 0) {
       // shortcut: 只比較兩條可行 OHLC 路徑，取得逐筆後改用實際觸價順序。
       quote = movePrice(position, branch, quote, firstTarget, closeAt, limits);
-      if (legs[0].exit?.reason === 'target') {
+      if (trigger.exit?.reason === 'target') {
         quote = movePrice(position, branch, quote, adverse, closeAt, limits);
       }
     }
@@ -416,23 +423,67 @@ const Execution = (() => {
     }
   }
 
-  function flatten(position, row, reason, limits, atClose = false, openSecond = null) {
+  function flattenIndices(legs, price, quantity, includePending = false) {
+    // 新送的手動平倉略過已掛 pendingExit 的口；全平／解鎖成交則一併納入。
+    const open = legs.map((leg, index) => ({ leg, index }))
+      .filter(item => !item.leg.exit && (includePending || !item.leg.pendingExit));
+    if (quantity == null || quantity >= open.length) return open.map(item => item.index);
+    // 預設先平 ATM 目標距離目前報價最近的未平倉口／張。
+    return open.slice()
+      .sort((a, b) => Math.abs(a.leg.target - price) - Math.abs(b.leg.target - price) || a.index - b.index)
+      .slice(0, Math.max(0, quantity))
+      .map(item => item.index)
+      .sort((a, b) => a - b);
+  }
+
+  function flatten(position, row, reason, limits, atClose = false, openSecond = null, quantity = null) {
     const { product } = position;
     const stock = product.kind === 'stock';
     if (stock) limits = stockLimits(limits, product);
     const rawPrice = row[atClose ? 4 : 1];
+    delete position.flattenStatus;
+    if (stock && (!limits || !Number.isFinite(rawPrice) || rawPrice <= 0)) {
+      position.flattenStatus = 'invalid';
+      if (atClose) {
+        for (const branch of [position, position.alternate]) {
+          for (const leg of branch.legs) {
+            if (!leg.exit) leg.pendingExit ??= reason;
+          }
+        }
+      }
+      return done(position);
+    }
     const price = stock ? stockQuote(rawPrice, product, limits) : rawPrice;
-    if (price === null) return done(position);
+    if (price === null) {
+      // 報價落在估算／官方漲跌停帶外：視為無效，與鎖死（恰在上下限）分開。
+      position.flattenStatus = 'invalid';
+      if (atClose) {
+        for (const branch of [position, position.alternate]) {
+          for (const leg of branch.legs) {
+            if (!leg.exit) leg.pendingExit ??= reason;
+          }
+        }
+      }
+      return done(position);
+    }
     const at = atClose ? closeTime(row) : row[0] * msPerMinute + (openSecond ?? 0) * 1000;
     const precision = atClose ? (row[6] === 'auction' ? 'auction' : 'close') : openSecond == null ? 'open' : 'tick';
     const side = -position.direction;
     const blocked = locked(price, side, limits);
+    position.flattenStatus = blocked ? 'locked' : 'ok';
+    // 指定口數時略過已掛單口；全平時含 pendingExit，才能在解鎖後一次結清。
+    const shared = quantity == null ? null : flattenIndices(position.legs, price, quantity, false);
     for (const branch of [position, position.alternate]) {
-      const open = branch.legs.filter(leg => !leg.exit);
+      const indices = shared ?? flattenIndices(branch.legs, price, null, true);
+      const open = indices.map(index => branch.legs[index]).filter(leg => leg && !leg.exit);
+      if (!open.length) continue;
       if (blocked) {
-        if (open.length && stock && position.rules.minimumFee > 0) branch.pendingFlatten = true;
-        measureQuote(position, branch, price, at, precision, open.length);
-        for (const leg of open) {
+        const fresh = open.filter(leg => !leg.pendingExit);
+        if (!fresh.length) continue;
+        if (fresh.length === branch.legs.filter(leg => !leg.exit && !leg.pendingExit).length &&
+            stock && position.rules.minimumFee > 0) branch.pendingFlatten = true;
+        measureQuote(position, branch, price, at, precision, fresh.length);
+        for (const leg of fresh) {
           measure(position, leg, price, at, precision, 1);
           leg.pendingExit ??= reason;
         }
@@ -512,15 +563,24 @@ const Execution = (() => {
     };
   }
 
-  function markLocked(position, row, limits) {
+  function markLocked(position, row, limits, force = false) {
     const { product } = position;
     const stock = product.kind === 'stock';
     if (stock) limits = stockLimits(limits, product);
-    const price = stock ? stockQuote(row[4], product, limits) : row[4];
+    let price = stock ? stockQuote(row[4], product, limits) : row[4];
+    // 收盤估值：報價無效時仍用可顯示的收價估算，避免 complete:false 又不入帳。
+    if (stock && price === null && Number.isFinite(row[4]) && row[4] > 0) {
+      price = engine.snapPrice(row[4], 0, product);
+    }
     const at = closeTime(row);
-    const atLimit = (stock || position.symbol === 'TX') && price === (position.direction > 0 ? limits?.down : limits?.up);
+    const atLimit = (stock || position.symbol === 'TX') && limits &&
+      price === (position.direction > 0 ? limits.down : limits.up);
     for (const branch of [position, position.alternate]) {
-      branch.mark = atLimit ? lockedValuation(position, branch.legs, price, at) : null;
+      const open = branch.legs.filter(leg => !leg.exit);
+      const pending = open.length > 0 && open.every(leg => leg.pendingExit);
+      // force：放棄回合時強制估值，不要求剛好鎖死在日限。
+      const canMark = pending && Number.isFinite(price) && (force || atLimit || !limits || stock);
+      branch.mark = canMark ? lockedValuation(position, branch.legs, price, at) : null;
       if (branch.mark && row[6] === 'auction') branch.mark.precision = 'auction';
       if (branch.mark && branch.excursionBasis === tradeGross) {
         measureTrade(position, branch, branch.mark.gross, at, branch.mark.precision ?? 'close');

@@ -78,6 +78,28 @@ test('毛淨各自分類，勝敗平共用全樣本分母，平均虧損用正�
   assert.equal(empty.net.money.expectancy, null);
 });
 
+test('分口先手動平再停損結案只計一筆，期望值不重複', () => {
+  const record = trade('partial', 'NQ', -100, -110, {
+    quantity: 2, netR: -1.25,
+    legs: [
+      { entry: 100, exit: { reason: 'manual', price: 101, points: 1, gross: 20, net: 15, cost: 5,
+        at: '2026-12-28T13:01:00.000Z' } },
+      { entry: 100, exit: { reason: 'stop', price: 94, points: -6, gross: -120, net: -125, cost: 5,
+        at: '2026-12-28T13:02:00.000Z' } },
+    ],
+  });
+  const report = Performance.build([record], { USD: 1_000 });
+  assert.equal(report.rows.length, 1);
+  assert.equal(report.rows[0].settled, true);
+  assert.deepEqual([report.rows[0].gross, report.rows[0].net], [-100, -110]);
+  assert.deepEqual(report.rows[0].legs.map(leg => [leg.gross, leg.net, leg.exitReason || leg.leg.exit.reason]),
+    [[20, 15, 'manual'], [-120, -125, 'stop']]);
+  assert.equal(report.accounts.USD.balance, 890);
+  const nq = report.groups.find(group => group.kind === 'product' && group.symbol === 'NQ');
+  assert.equal(nq.net.money.n, 1);
+  assert.equal(nq.net.money.expectancy, -110);
+});
+
 test('不同停損版本的期望值分開，正式損益仍入同一份幣別帳本', () => {
   const old = trade('old', 'NQ', 50, 40, { netR: 2 });
   const current = trade('current', 'NQ', -10, -20, {
@@ -365,4 +387,23 @@ test('CSV 含帳戶、勝敗平、逐筆及分口峰值時刻，遮蔽未揭露�
   assert.ok(objects.some(row => row.統計對象 === '每口' && row.計算單位 === '每口價格點'));
   const revealed = Performance.reportCSV(Performance.build([trade('dated', 'ES', 20, 10)]));
   assert.match(revealed, /2026-12-28T13:03:00.000Z/);
+});
+
+test('績效 CSV 輸出 limitsEstimated 漲跌停估算標記', () => {
+  const estimated = trade('est', '2330', 1000, 800, { limitsEstimated: true });
+  const official = trade('off', '2330', 500, 400, { limitsEstimated: false });
+  const csv = csvObjects(Performance.reportCSV(Performance.build([estimated, official])));
+  const rows = csv.filter(row => row.種類 === '操作' && row.商品 === '2330');
+  assert.deepEqual(rows.map(row => row.漲跌停為估算).sort(), ['否', '是']);
+});
+
+test('績效能依 limitsEstimated 篩選估算／非估算筆數', () => {
+  const estimated = trade('est', '2330', 1000, 800, { limitsEstimated: true });
+  const official = trade('off', '2330', 500, 400, { limitsEstimated: false });
+  const yes = Performance.build([estimated, official], {}, { limitsEstimated: 'yes' });
+  const no = Performance.build([estimated, official], {}, { limitsEstimated: 'no' });
+  assert.equal(yes.rows.length, 1);
+  assert.equal(yes.rows[0].record.limitsEstimated, true);
+  assert.equal(no.rows.length, 1);
+  assert.equal(no.rows[0].record.limitsEstimated, false);
 });

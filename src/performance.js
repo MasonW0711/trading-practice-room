@@ -219,7 +219,8 @@ const Performance = (() => {
     return balance;
   }
 
-  function build(records, capital = {}, { symbol = '', method = '', currency = '', market = '', version = '' } = {}) {
+  function build(records, capital = {}, { symbol = '', method = '', currency = '', market = '', version = '',
+    limitsEstimated = '' } = {}) {
     const rows = [];
     for (const record of records) {
       const product = Object.hasOwn(products, record.symbol) ? products[record.symbol] : null;
@@ -253,7 +254,10 @@ const Performance = (() => {
 
     const visible = rows.filter(row => (!symbol || row.symbol === symbol) &&
       (!currency || row.currency === currency) && (!market || row.market === market) &&
-      (!method || row.record.method === method));
+      (!method || row.record.method === method) &&
+      (limitsEstimated === '' ||
+        (limitsEstimated === 'yes' && row.record.limitsEstimated === true) ||
+        (limitsEstimated === 'no' && row.record.limitsEstimated === false)));
     const visibleFormal = visible.filter(row => row.formal);
     const riskVersionsByAccount = {};
     const groups = [];
@@ -293,7 +297,7 @@ const Performance = (() => {
     'MAE有效樣本數', '平均MAE', '最大MAE', '平均MFE', '最大MFE', '平均回吐', '獲利單回吐樣本數', '獲利單平均回吐',
     '帳戶類別', '市場', '毛報酬率（%）', '淨報酬率（%）', '收盤資料', '交易筆數', '跨商品重複', '跨商品重複筆數',
     '跨商品揭露未知筆數', '曾在暖機圖出現', '暖機曝光筆數', '暖機曝光未知筆數',
-    '未計入其他規則筆數', '成本下限倍數', '下單單位', '價差單位', '估值說明',
+    '未計入其他規則筆數', '成本下限倍數', '下單單位', '價差單位', '估值說明', '漲跌停為估算',
   ];
 
   function maskedTime(value, reveal) {
@@ -393,6 +397,7 @@ const Performance = (() => {
         曾在暖機圖出現: reveal ? r.warmupRevealed === true ? '是' : r.warmupRevealed === false ? '否' : '未知' : null,
         價差單位: row.market === 'stock' ? '元' : '點',
         樣本: row.formal ? '正式' : isFormal(r) ? '尚無可入帳結果' : '試用',
+        漲跌停為估算: r.limitsEstimated ? '是' : r.limitsEstimated === false ? '否' : null,
       };
       const amounts = data => {
         const { mae, mfe } = data.excursions ?? {};

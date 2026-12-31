@@ -415,11 +415,16 @@ const Engine = (() => {
     leg.exit = { price, reason, minute, points, money: Number((points * product.point).toFixed(2)) };
   }
 
+  function firstNonManualLeg(legs) {
+    return legs.find(leg => !leg.exit || leg.exit.reason !== 'manual') ?? null;
+  }
+
   function settle(position, bar) {
     const [minute, open, high, low] = bar;
     if (minute <= position.minute) return;
     const long = position.direction > 0;
-    const firstOpen = !position.legs[0].exit;
+    const trigger = firstNonManualLeg(position.legs);
+    const awaitingBreakEven = position.be && trigger && !trigger.exit;
     for (const leg of position.legs) {
       if (leg.exit) continue;
       const stopHit = long ? low <= leg.stop : high >= leg.stop;
@@ -431,17 +436,21 @@ const Engine = (() => {
         fill(position, leg, leg.target, 'target', minute);
       }
     }
-    if (position.be && firstOpen && position.legs[0].exit?.reason === 'target') {
+    if (awaitingBreakEven && trigger.exit?.reason === 'target') {
       for (const leg of position.legs) {
         if (!leg.exit) leg.stop = position.entry;
       }
     }
   }
 
-  function flatten(position, bar, reason) {
-    for (const leg of position.legs) {
-      if (!leg.exit) fill(position, leg, bar[4], reason, bar[0]);
-    }
+  function flatten(position, bar, reason, quantity = null) {
+    const open = position.legs.map((leg, index) => ({ leg, index })).filter(item => !item.leg.exit);
+    // 舊版：手動平倉用下一根開盤價；收盤平倉用該根收盤價。
+    const fillPrice = reason === 'close' ? bar[4] : bar[1];
+    const selected = quantity == null || quantity >= open.length ? open : open.slice()
+      .sort((a, b) => Math.abs(a.leg.target - fillPrice) - Math.abs(b.leg.target - fillPrice) || a.index - b.index)
+      .slice(0, Math.max(0, quantity));
+    for (const { leg } of selected) fill(position, leg, fillPrice, reason, bar[0]);
   }
 
   function csvRows(input) {
@@ -758,7 +767,8 @@ const Engine = (() => {
         (leg.exit == null ? !requireExit : Object.hasOwn(exitLabels, leg.exit.reason) &&
           [leg.exit.price, leg.exit.points, leg.exit.money].every(Number.isFinite) &&
           time(leg.exit.time) && instant(leg.exit.at)));
-    const markValid = mark => mark == null || (localProduct(r.symbol) && instant(mark.at) &&
+    // 所有商品皆可帶 mark（含海外期貨放棄回合估值）；否則舊備份會整份讀取失敗。
+    const markValid = mark => mark == null || (instant(mark.at) &&
       [mark.price, mark.gross, mark.net, mark.cost, mark.netR].every(Number.isFinite) &&
       Number.isInteger(mark.quantity) && mark.quantity > 0 && mark.quantity <= r.legs?.length);
     if (r.type === 'trade' && (![1, -1].includes(r.direction) || !Number.isFinite(r.entry) ||
@@ -970,6 +980,7 @@ const Engine = (() => {
     riskVersions, stockCostRiskVersion, recordRiskVersion, preferredRiskVersion, backupVersion, csvText,
     accountKey, accountLabels, marketOf, isStock, productFor, unitOf, registerStocks, stockLimits,
     orderLevels, moveTicks, snapPrice, tickDistance, crossMarketReveal, mergeCSVSession, applyCostFloor, warmupExposure,
+    checkedRecord,
   };
 })();
 
