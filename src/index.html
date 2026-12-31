@@ -45,7 +45,7 @@
 
 <main>
   <nav class="tabs" aria-label="主選單">
-    <button type="button" data-page="practice" aria-current="page">開始練習</button>
+    <button type="button" data-page="practice" aria-current="page">練習</button>
     <button type="button" data-page="performance">我的成績</button>
     <button type="button" data-page="review">練習回顧</button>
     <button type="button" data-page="settings">更多設定</button>
@@ -129,11 +129,21 @@
           </div>
           <p id="atmShort" class="protect-summary">保護線</p>
           <dl class="protect-prices" id="protectPrices">
-            <div><dt>停損</dt><dd id="stopPreview">—</dd></div>
-            <div><dt>停利</dt><dd id="targetPreview">—</dd></div>
+            <div><dt id="stopPreviewLabel">停損距離</dt><dd id="stopPreview">—</dd></div>
+            <div><dt id="targetPreviewLabel">停利距離</dt><dd id="targetPreview">—</dd></div>
             <div class="risk-cell"><dt>可能虧多少</dt><dd id="riskPreview">—</dd></div>
           </dl>
-          <p class="feynman">停損：虧到這裡就自動出場，避免越賠越多。<br>停利：賺到這裡就自動出場，把利潤鎖定。</p>
+          <p class="feynman">還沒下單時，這裡顯示的是距離，不是價位。<br>停損：虧到這裡就自動出場，避免越賠越多。<br>停利：賺到這裡就自動出場，把利潤鎖定。</p>
+        </div>
+
+        <div class="order-notes">
+          <p class="order-notes-title">進場想法（必填）</p>
+          <fieldset class="order-fields">
+            <legend>這次用什麼想法進場？</legend>
+            <div class="method-buttons" id="methodButtons"></div>
+          </fieldset>
+          <label for="reason" class="reason-label">當下為什麼這樣做？（必填）</label>
+          <textarea id="reason" rows="3" maxlength="500" required placeholder="例如：價格站上均線後回檔，我想做多試試"></textarea>
         </div>
 
         <div id="costPreview"></div>
@@ -145,16 +155,6 @@
         </div>
         <p id="orderGate" class="order-gate" hidden>請先按上方「開始練習」抽出一天行情，才能下單。</p>
         <div id="position"></div>
-
-        <details class="order-notes" open>
-          <summary>進場想法（選填）</summary>
-          <fieldset class="order-fields">
-            <legend>這次用什麼想法進場？</legend>
-            <div class="method-buttons" id="methodButtons"></div>
-          </fieldset>
-          <label for="reason" class="reason-label">當下為什麼這樣做？</label>
-          <textarea id="reason" rows="3" maxlength="500" placeholder="例如：價格站上均線後回檔，我想做多試試"></textarea>
-        </details>
 
         <p class="muted" id="planHint"></p>
         <p class="muted" id="orderRisk"></p>

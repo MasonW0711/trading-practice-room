@@ -306,9 +306,13 @@
     const targetDistance = plan.legs?.[0]?.target;
     const distanceUnit = plan.unit === 'money' ? product.currency : (stock ? '元' : '點');
     if (position) {
+      $('stopPreviewLabel').textContent = '停損價';
+      $('targetPreviewLabel').textContent = '停利價';
       $('stopPreview').textContent = price(position.legs[0].stop, product);
       $('targetPreview').textContent = price(position.legs[0].target, product);
     } else {
+      $('stopPreviewLabel').textContent = '停損距離';
+      $('targetPreviewLabel').textContent = '停利距離';
       $('stopPreview').textContent = Number.isFinite(stopDistance)
         ? `${shortMoney(stopDistance)} ${distanceUnit}`
         : '—';

@@ -74,11 +74,11 @@ h3 { font-size: 1.05rem; }
   display: flex; align-items: center; gap: 12px;
 }
 .brand { gap: 14px; }
-.brand span, .goal span, .spec, .muted, .rule, .practice-foot, .order-sub, .feynman, .guide-note { color: var(--muted); }
+.brand span, .goal span, .spec, .muted, .rule, .practice-foot, .order-sub, .feynman, .guide-note { color: var(--muted); font-size: 16px; }
 #orderRisk.risk-warning { color: var(--down); font-weight: 600; }
 #costPreview:empty { display: none; }
 #costPreview {
-  margin-top: 10px; font-size: 15px; background: var(--subtle);
+  margin-top: 10px; font-size: 16px; background: var(--subtle);
   border: 1px solid var(--border); border-radius: 14px; padding: 12px;
 }
 #costPreview p { margin: 4px 0; }
@@ -87,7 +87,7 @@ h3 { font-size: 1.05rem; }
 .cost-side dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; margin: 6px 0; }
 .cost-side dd { margin: 0; max-width: 10ch; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
 .cost-side .risk-warning { color: var(--down); }
-.brand span { font-size: 14px; }
+.brand span { font-size: 16px; }
 .mark {
   display: flex; align-items: center; justify-content: center; gap: 4px; width: 46px; height: 46px;
   background: linear-gradient(145deg, #14b8a6, #0f766e); border-radius: 14px; color: #ecfeff;
@@ -104,10 +104,10 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 8px; }
 .goal strong, .clock strong, .ticker strong, table, .chart-heading span, .legend, .protect-prices dd {
   font-variant-numeric: tabular-nums;
 }
-.goal strong { font: 600 14px var(--mono); color: var(--accent); }
+.goal strong { font: 600 16px var(--mono); color: var(--accent); }
 .disclaimer {
   border: 1px solid #f0d7a0; color: var(--warn); background: var(--warn-soft);
-  padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  padding: 8px 12px; border-radius: 999px; font-size: 16px; font-weight: 600;
 }
 main { max-width: 1240px; margin: auto; padding: 0 16px 96px; }
 .tabs {
@@ -121,7 +121,7 @@ main { max-width: 1240px; margin: auto; padding: 0 16px 96px; }
 .tabs button[aria-current] { background: var(--accent-soft); color: var(--accent); }
 .notice {
   padding: 12px 14px; border: 1px solid #a7f3d0; background: #ecfdf5;
-  border-radius: 14px; margin-bottom: 12px; font-size: 15px;
+  border-radius: 14px; margin-bottom: 12px; font-size: 16px;
 }
 .notice.bad { color: #7f1d1d; border-color: #fecaca; background: #fef2f2; }
 .panel {
@@ -131,7 +131,7 @@ main { max-width: 1240px; margin: auto; padding: 0 16px 96px; }
 .toolbar { display: grid; gap: 10px; padding: 14px; margin-bottom: 14px; }
 .selects { align-items: end; flex-wrap: wrap; }
 .start-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
-label { color: var(--muted); font-size: 14px; font-weight: 600; }
+label { color: var(--muted); font-size: 16px; font-weight: 600; }
 label > select, label > input:not([type="checkbox"]) { display: block; width: 100%; margin-top: 4px; min-width: 9rem; }
 select { min-height: var(--touch); }
 .primary { color: #fff; background: var(--accent); border-color: var(--accent); }
@@ -153,24 +153,24 @@ select { min-height: var(--touch); }
 .ticker { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 .ticker strong { font: 700 1.7rem var(--mono); }
 .ticker span { color: var(--text); font-weight: 700; }
-.spec { font-size: 14px; margin-top: 4px; }
+.spec { font-size: 16px; margin-top: 4px; }
 .clock { display: grid; grid-template-columns: auto auto; align-items: center; gap: 2px 9px; text-align: right; }
 .clock strong { color: var(--accent); font: 700 1.55rem var(--mono); }
 .clock small { grid-column: 1 / -1; color: var(--muted); }
 .status-tag {
   border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px;
-  color: var(--muted); font-size: 13px; font-weight: 700; white-space: nowrap; background: var(--subtle);
+  color: var(--muted); font-size: 16px; font-weight: 700; white-space: nowrap; background: var(--subtle);
 }
 .status-tag.active { color: var(--accent); border-color: #99f6e4; background: var(--accent-soft); }
 .charts { display: grid; gap: 1px; background: var(--border); border-block: 1px solid var(--border); }
 .charts[data-layout="side"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .chart-tile { background: var(--subtle); min-width: 0; padding: 10px 10px 4px; }
 .chart-heading { padding-inline: 4px; display: flex; justify-content: space-between; gap: 6px; align-items: center; }
-.chart-heading strong { font-size: 14px; }
-.chart-heading span { color: var(--muted); font: 13px var(--mono); text-align: right; }
+.chart-heading strong { font-size: 16px; }
+.chart-heading span { color: var(--muted); font: 16px var(--mono); text-align: right; }
 .legend {
   min-height: 28px; display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center;
-  padding-inline: 4px; font: 13px var(--mono);
+  padding-inline: 4px; font: 16px var(--mono);
 }
 canvas { width: 100%; height: clamp(260px, 42vh, 480px); display: block; background: #fff; border-radius: 8px; }
 .charts[data-layout="stack"] canvas { height: clamp(190px, 26vh, 320px); }
@@ -191,13 +191,13 @@ canvas { width: 100%; height: clamp(260px, 42vh, 480px); display: block; backgro
   overscroll-behavior: contain;
 }
 .order-head { justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
-.order-sub { font-size: 14px; margin-top: 4px; }
+.order-sub { font-size: 16px; margin-top: 4px; }
 .protect-card {
   border: 1px solid #99f6e4; background: linear-gradient(180deg, #f0fdfa, #fff);
   border-radius: 14px; padding: 12px; margin-bottom: 14px;
 }
 .protect-head { justify-content: space-between; margin-bottom: 6px; }
-.protect-summary { font-size: 14px; color: var(--muted); margin-bottom: 8px; }
+.protect-summary { font-size: 16px; color: var(--muted); margin-bottom: 8px; }
 .protect-prices {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 10px;
 }
@@ -207,12 +207,12 @@ canvas { width: 100%; height: clamp(260px, 42vh, 480px); display: block; backgro
 .protect-prices .risk-cell {
   border-color: #fecaca; background: #fff7f7;
 }
-.protect-prices dt { font-size: 13px; color: var(--muted); margin: 0 0 4px; font-weight: 600; }
+.protect-prices dt { font-size: 16px; color: var(--muted); margin: 0 0 4px; font-weight: 600; }
 .protect-prices dd { margin: 0; font-size: 1.05rem; font-weight: 800; overflow-wrap: anywhere; }
 #riskPreview { color: var(--down); }
-.feynman { font-size: 14px; line-height: 1.45; }
+.feynman { font-size: 16px; line-height: 1.5; }
 .order-fields { padding: 0; border: 0; margin: 0 0 12px; }
-.order-fields legend { margin: 0 0 8px; color: var(--text); font-size: 15px; font-weight: 700; }
+.order-fields legend { margin: 0 0 8px; color: var(--text); font-size: 16px; font-weight: 700; }
 .method-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .method-buttons button { min-height: 44px; padding: 10px 12px; overflow-wrap: anywhere; }
 .method-buttons button[aria-pressed="true"] {
@@ -220,13 +220,10 @@ canvas { width: 100%; height: clamp(260px, 42vh, 480px); display: block; backgro
 }
 .reason-label { display: block; margin-bottom: 6px; }
 .order-notes {
-  margin-top: 14px; border: 1px solid var(--border); border-radius: 14px;
-  background: var(--subtle); padding: 4px 12px 12px;
+  margin: 0 0 12px; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--subtle); padding: 12px;
 }
-.order-notes summary {
-  cursor: pointer; min-height: 44px; display: flex; align-items: center;
-  font-weight: 700; color: var(--muted);
-}
+.order-notes-title { margin: 0 0 8px; font-weight: 700; font-size: 16px; color: var(--text); }
 .order-actions {
   margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
   position: sticky; bottom: 0; z-index: 2;
@@ -242,13 +239,13 @@ canvas { width: 100%; height: clamp(260px, 42vh, 480px); display: block; backgro
   margin-top: 10px; padding: 12px; border-radius: 12px; background: var(--warn-soft);
   color: var(--warn); font-weight: 700; border: 1px solid #f0d7a0;
 }
-#position { margin-top: 14px; font-size: 15px; }
+#position { margin-top: 14px; font-size: 16px; }
 #position:empty { margin-top: 0; }
 #position table { margin-top: 8px; }
 #position td, #position th { padding: 8px 6px; }
-.rule { border-top: 1px solid var(--border); font-size: 14px; margin-top: 14px; padding-top: 12px; }
-.practice-foot { padding: 12px 2px 0; font-size: 14px; }
-#planHint, #orderRisk { font-size: 14px; margin-top: 8px; overflow-wrap: anywhere; }
+.rule { border-top: 1px solid var(--border); font-size: 16px; margin-top: 14px; padding-top: 12px; }
+.practice-foot { padding: 12px 2px 0; font-size: 16px; }
+#planHint, #orderRisk { font-size: 16px; margin-top: 8px; overflow-wrap: anywhere; }
 
 .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .settings-card, .review-top, .review-detail, .review-card { padding: 18px; }
@@ -267,8 +264,8 @@ canvas { width: 100%; height: clamp(260px, 42vh, 480px); display: block; backgro
 .leg-row input, .indicator-row input:not([type="checkbox"]) { min-width: 0; }
 table { width: 100%; border-collapse: collapse; }
 td, th { border-bottom: 1px solid var(--border); text-align: left; padding: 10px 8px; }
-th { color: var(--muted); font-size: 13px; font-weight: 700; white-space: nowrap; }
-td { overflow-wrap: anywhere; font-size: 15px; }
+th { color: var(--muted); font-size: 16px; font-weight: 700; white-space: nowrap; }
+td { overflow-wrap: anywhere; font-size: 16px; }
 .overflow { overflow-x: auto; }
 .review-top { justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .review-grid { margin-block: 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
@@ -308,7 +305,7 @@ code { font-family: var(--mono); overflow-wrap: anywhere; }
   background: #fff; border-radius: 20px; padding: 22px; box-shadow: var(--shadow);
   border: 1px solid var(--border); display: grid; gap: 12px;
 }
-.guide-kicker { color: var(--accent); font-weight: 800; font-size: 14px; letter-spacing: .04em; }
+.guide-kicker { color: var(--accent); font-weight: 800; font-size: 16px; letter-spacing: .04em; }
 .guide-steps { margin: 0; padding-left: 1.2rem; display: grid; gap: 10px; font-size: 16px; }
 .guide-actions { justify-content: stretch; }
 .guide-actions .primary, .guide-actions .quiet { flex: 1; min-height: 48px; }
@@ -342,7 +339,7 @@ code { font-family: var(--mono); overflow-wrap: anywhere; }
   .transport button { min-height: 44px; }
   .start-row label { flex: 1 1 calc(50% - 10px); }
   .draw { width: 100%; }
-  .feynman { font-size: 15px; }
+  .feynman { font-size: 16px; }
   .protect-prices dd { font-size: 1.15rem; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
@@ -392,7 +389,7 @@ code { font-family: var(--mono); overflow-wrap: anywhere; }
 
 <main>
   <nav class="tabs" aria-label="主選單">
-    <button type="button" data-page="practice" aria-current="page">開始練習</button>
+    <button type="button" data-page="practice" aria-current="page">練習</button>
     <button type="button" data-page="performance">我的成績</button>
     <button type="button" data-page="review">練習回顧</button>
     <button type="button" data-page="settings">更多設定</button>
@@ -476,11 +473,21 @@ code { font-family: var(--mono); overflow-wrap: anywhere; }
           </div>
           <p id="atmShort" class="protect-summary">保護線</p>
           <dl class="protect-prices" id="protectPrices">
-            <div><dt>停損</dt><dd id="stopPreview">—</dd></div>
-            <div><dt>停利</dt><dd id="targetPreview">—</dd></div>
+            <div><dt id="stopPreviewLabel">停損距離</dt><dd id="stopPreview">—</dd></div>
+            <div><dt id="targetPreviewLabel">停利距離</dt><dd id="targetPreview">—</dd></div>
             <div class="risk-cell"><dt>可能虧多少</dt><dd id="riskPreview">—</dd></div>
           </dl>
-          <p class="feynman">停損：虧到這裡就自動出場，避免越賠越多。<br>停利：賺到這裡就自動出場，把利潤鎖定。</p>
+          <p class="feynman">還沒下單時，這裡顯示的是距離，不是價位。<br>停損：虧到這裡就自動出場，避免越賠越多。<br>停利：賺到這裡就自動出場，把利潤鎖定。</p>
+        </div>
+
+        <div class="order-notes">
+          <p class="order-notes-title">進場想法（必填）</p>
+          <fieldset class="order-fields">
+            <legend>這次用什麼想法進場？</legend>
+            <div class="method-buttons" id="methodButtons"></div>
+          </fieldset>
+          <label for="reason" class="reason-label">當下為什麼這樣做？（必填）</label>
+          <textarea id="reason" rows="3" maxlength="500" required placeholder="例如：價格站上均線後回檔，我想做多試試"></textarea>
         </div>
 
         <div id="costPreview"></div>
@@ -492,16 +499,6 @@ code { font-family: var(--mono); overflow-wrap: anywhere; }
         </div>
         <p id="orderGate" class="order-gate" hidden>請先按上方「開始練習」抽出一天行情，才能下單。</p>
         <div id="position"></div>
-
-        <details class="order-notes" open>
-          <summary>進場想法（選填）</summary>
-          <fieldset class="order-fields">
-            <legend>這次用什麼想法進場？</legend>
-            <div class="method-buttons" id="methodButtons"></div>
-          </fieldset>
-          <label for="reason" class="reason-label">當下為什麼這樣做？</label>
-          <textarea id="reason" rows="3" maxlength="500" placeholder="例如：價格站上均線後回檔，我想做多試試"></textarea>
-        </details>
 
         <p class="muted" id="planHint"></p>
         <p class="muted" id="orderRisk"></p>
@@ -2923,9 +2920,13 @@ if (typeof module !== 'undefined') module.exports = Performance;
     const targetDistance = plan.legs?.[0]?.target;
     const distanceUnit = plan.unit === 'money' ? product.currency : (stock ? '元' : '點');
     if (position) {
+      $('stopPreviewLabel').textContent = '停損價';
+      $('targetPreviewLabel').textContent = '停利價';
       $('stopPreview').textContent = price(position.legs[0].stop, product);
       $('targetPreview').textContent = price(position.legs[0].target, product);
     } else {
+      $('stopPreviewLabel').textContent = '停損距離';
+      $('targetPreviewLabel').textContent = '停利距離';
       $('stopPreview').textContent = Number.isFinite(stopDistance)
         ? `${shortMoney(stopDistance)} ${distanceUnit}`
         : '—';
