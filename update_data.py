@@ -444,7 +444,8 @@ def import_raw(db, tx_roll="near"):
                 rows = tx_settlement_rows(day, path.read_bytes())
                 if rows:
                     with db:
-                        db.executemany("INSERT OR REPLACE INTO tx_settlements VALUES (?,?,?,?)",
+                        # 既有結算價不覆蓋，只補缺少的交易日與契約。
+                        db.executemany("INSERT OR IGNORE INTO tx_settlements VALUES (?,?,?,?)",
                                        ((day.isoformat(), month, *row) for month, row in rows.items()))
             except (ValueError, OSError) as exc:
                 warnings.append(f"{path.name}：{exc}")
@@ -481,18 +482,40 @@ def import_raw(db, tx_roll="near"):
             with db:
                 for day, section, start, end, contract, bars in batches:
                     key = f"{day}/{section}"
-                    db.execute("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(symbol,id) DO UPDATE SET "
-                               "first_minute=excluded.first_minute,last_minute=excluded.last_minute,"
-                               "contract=excluded.contract,source=excluded.source",
-                               (symbol, key, day, section, start, end, contract, SOURCES[symbol]))
+                    existing = db.execute(
+                        "SELECT first_minute, last_minute FROM sessions WHERE symbol=? AND id=?",
+                        (symbol, key),
+                    ).fetchone()
+                    if existing is None:
+                        db.execute(
+                            "INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?)",
+                            (symbol, key, day, section, start, end, contract, SOURCES[symbol]),
+                        )
+                    else:
+                        # 只把時段邊界往外擴，不改既有契約或來源。
+                        db.execute(
+                            "UPDATE sessions SET first_minute=MIN(first_minute, ?), last_minute=MAX(last_minute, ?) "
+                            "WHERE symbol=? AND id=?",
+                            (start, end, symbol, key),
+                        )
+                    known = {row[0] for row in db.execute(
+                        "SELECT minute FROM minute_bars WHERE symbol=? AND session=?", (symbol, key))}
+                    fresh = [bar for bar in bars if bar[0] not in known]
+                    if fresh:
+                        db.executemany(
+                            "INSERT INTO minute_bars VALUES (?,?,?,?,?,?,?,?)",
+                            ((symbol, key, *bar) for bar in fresh),
+                        )
                     if symbol == "TX":
-                        db.execute("DELETE FROM tx_paths WHERE symbol=? AND session=?", (symbol, key))
-                        db.execute("DELETE FROM minute_bars WHERE symbol=? AND session=?", (symbol, key))
-                    db.executemany("INSERT OR REPLACE INTO minute_bars VALUES (?,?,?,?,?,?,?,?)",
-                                   ((symbol, key, *bar) for bar in bars))
-                    if symbol == "TX":
-                        db.executemany("INSERT INTO tx_paths VALUES (?,?,?,?)",
-                                       ((symbol, key, minute, path) for minute, path in touch_paths[section].items()))
+                        known_paths = {row[0] for row in db.execute(
+                            "SELECT minute FROM tx_paths WHERE symbol=? AND session=?", (symbol, key))}
+                        fresh_paths = [
+                            (symbol, key, minute, payload)
+                            for minute, payload in touch_paths[section].items()
+                            if minute not in known_paths
+                        ]
+                        if fresh_paths:
+                            db.executemany("INSERT INTO tx_paths VALUES (?,?,?,?)", fresh_paths)
                 db.execute("INSERT OR REPLACE INTO imports VALUES (?,?)", (path.name, digest))
         except (ValueError, KeyError, IndexError, TypeError, OSError, zipfile.BadZipFile) as exc:
             warnings.append(f"{path.name}：{exc}")
@@ -530,9 +553,15 @@ def prune(db, keep_days):
                 (symbol, *params),
             )
             db.execute(f"DELETE FROM sessions WHERE symbol=? AND day IN ({placeholders})", params)
-        kept_days = {row[0] for row in db.execute("SELECT DISTINCT day FROM sessions")}
-        if kept_days:
-            db.execute("DELETE FROM tx_settlements WHERE day < ?", (min(kept_days),))
+        tx_days = [row[0] for row in db.execute(
+            "SELECT DISTINCT day FROM sessions WHERE symbol='TX' ORDER BY day")]
+        if tx_days:
+            # 漲跌停要用最早交易日的前一個結算日，不能從最早交易日當天砍掉。
+            previous = db.execute(
+                "SELECT MAX(day) FROM tx_settlements WHERE day < ?", (tx_days[0],)
+            ).fetchone()[0]
+            cutoff = previous or tx_days[0]
+            db.execute("DELETE FROM tx_settlements WHERE day < ?", (cutoff,))
     return removed
 
 
@@ -651,30 +680,71 @@ def stock_quality(sessions):
     )
 
 
-def download_ok(yahoo_download, stock_download):
-    """至少有一個期貨 Yahoo 近端成功，或期交所／台股官方有可用結果。"""
+def file_digest(path):
+    if not path.is_file():
+        return None
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def failed_sources(yahoo_download, stock_download, warnings):
+    """標出這次沒抓成功的商品；不拿本機舊快取當成這次成功。"""
+    failed = []
     symbols = (yahoo_download or {}).get("symbols") or {}
-    yahoo_ok = any(
-        any(segment.get("status") == "ok" for segment in info.get("segments") or [])
-        or (info.get("fallback") or {}).get("status") == "ok"
-        for info in symbols.values()
-    )
-    tx_zips = list(RAW.glob("Daily_*.zip")) if RAW.exists() else []
+    for symbol in YAHOO_SYMBOLS:
+        info = symbols.get(symbol) or {}
+        ok = (info.get("fallback") or {}).get("status") == "ok" or any(
+            segment.get("status") == "ok" for segment in info.get("segments") or []
+        )
+        if not ok:
+            failed.append(symbol)
+    if any(str(item).startswith("期交所下載清單") for item in warnings or []):
+        failed.append("TX")
+    if stock_download:
+        yahoo = stock_download.get("yahoo") or {}
+        for code, attempts in yahoo.items():
+            ok = any(item.get("status") == "ok" for batch in attempts for item in batch)
+            if not ok:
+                failed.append(code)
+        official = stock_download.get("official") or {}
+        official_ok = any(
+            item.get("status") == "ok"
+            for rows in official.values()
+            for item in rows
+        )
+        if official and not official_ok:
+            failed.append("STOCK_OFFICIAL")
+    return failed
+
+
+def download_ok(yahoo_download, stock_download, warnings=None):
+    """至少有一個期貨 Yahoo 近端成功，或這次期交所清單／台股官方有可用結果。"""
+    failed = set(failed_sources(yahoo_download, stock_download, warnings or []))
+    yahoo_ok = any(symbol not in failed for symbol in YAHOO_SYMBOLS)
+    tx_ok = "TX" not in failed and not any(str(item).startswith("期交所下載清單") for item in warnings or [])
     stock_ok = False
     if stock_download:
         for attempts in (stock_download.get("yahoo") or {}).values():
-            for batch in attempts:
-                if any(item.get("status") == "ok" for item in batch):
-                    stock_ok = True
-                    break
-            if stock_ok:
-                break
-        official = stock_download.get("official") or {}
-        for rows in official.values():
-            if any(item.get("status") == "ok" for item in rows):
+            if any(item.get("status") == "ok" for batch in attempts for item in batch):
                 stock_ok = True
                 break
-    return yahoo_ok or bool(tx_zips) or stock_ok
+        official = stock_download.get("official") or {}
+        if any(item.get("status") == "ok" for rows in official.values() for item in rows):
+            stock_ok = True
+    return yahoo_ok or tx_ok or stock_ok
+
+
+def severe_fetch_failure(failed, yahoo_download, stock_download, warnings):
+    """全部主要來源都失敗，或期交所清單與海外期貨同時失敗，就不提交。"""
+    failed = set(failed)
+    futures_failed = all(symbol in failed for symbol in YAHOO_SYMBOLS)
+    tx_failed = "TX" in failed
+    stocks = list((stock_download or {}).get("yahoo") or {})
+    stocks_failed = bool(stocks) and all(code in failed for code in stocks)
+    if futures_failed and tx_failed and (stocks_failed or not stocks):
+        return True
+    if tx_failed and futures_failed:
+        return True
+    return not download_ok(yahoo_download, stock_download, warnings)
 
 
 def main(argv=None):
@@ -707,26 +777,34 @@ def main(argv=None):
     else:
         warnings, yahoo_download = download()
     stock_download_path = DATA / "stock_download.json"
-    status = {"changed": False, "fetch_ok": True, "pruned": {}, "html_bytes": 0}
-    with closing(sqlite3.connect(DATA / "market.sqlite3", timeout=30)) as db:
+    status = {"changed": False, "fetch_ok": True, "pruned": {}, "html_bytes": 0, "failed_symbols": []}
+    db_path = DATA / "market.sqlite3"
+    before_db = file_digest(db_path)
+    before_html = file_digest(HTML_OUTPUT)
+    connect = f"file:{db_path}?mode=ro" if args.build_only else str(db_path)
+    with closing(sqlite3.connect(connect, uri=args.build_only, timeout=30)) as db:
         db.execute("PRAGMA foreign_keys=ON")
-        db.executescript(SCHEMA)
-        db.executescript(stock_data.SCHEMA)
-        before = fingerprint(db)
-        try:
-            stock_data.register(db, args.stock)
-        except ValueError as exc:
-            parser.error(str(exc))
         if not args.build_only:
+            db.executescript(SCHEMA)
+            db.executescript(stock_data.SCHEMA)
+        before = fingerprint(db)
+        if not args.build_only:
+            try:
+                stock_data.register(db, args.stock)
+            except ValueError as exc:
+                parser.error(str(exc))
             stock_download = stock_data.download(RAW / "stocks", db, datetime.now(TAIPEI), atomic)
             atomic(stock_download_path, (json.dumps(stock_download, ensure_ascii=False, indent=2) + "\n").encode())
-        elif stock_download_path.exists():
-            stock_download = json.loads(stock_download_path.read_text(encoding="utf-8"))
-        warnings.extend(import_raw(db, tx_roll))
-        stock_data.import_stocks(db, RAW / "stocks")
-        pruned = prune(db, args.db_days)
-        if pruned:
-            db.execute("VACUUM")
+            warnings.extend(import_raw(db, tx_roll))
+            if (RAW / "stocks").is_dir():
+                stock_data.import_stocks(db, RAW / "stocks")
+            pruned = prune(db, args.db_days)
+            if pruned:
+                db.execute("VACUUM")
+        else:
+            if stock_download_path.exists():
+                stock_download = json.loads(stock_download_path.read_text(encoding="utf-8"))
+            pruned = {}
         after = fingerprint(db)
         warnings = list(dict.fromkeys(warnings))
         day_limit = args.html_days
@@ -755,20 +833,26 @@ def main(argv=None):
         if stock_download_path.exists():
             summary["stock_download_file"] = stock_download_path.name
         atomic(coverage_path, (json.dumps(summary, ensure_ascii=False, indent=2) + "\n").encode())
-        fetch_ok = True if args.build_only else download_ok(yahoo_download, stock_download)
-        changed = before != after or not HTML_OUTPUT.exists() or HTML_OUTPUT.stat().st_size != len(html)
-        # 打包後再比一次成品，避免只改 coverage 卻行情完全沒變仍推空更新。
-        previous_bytes = previous.get("html_bytes")
-        content_changed = previous_bytes != len(html) or before != after
+        failed = [] if args.build_only else failed_sources(yahoo_download, stock_download, warnings)
+        fetch_ok = True if args.build_only else not severe_fetch_failure(
+            failed, yahoo_download, stock_download, warnings)
+        after_db = file_digest(db_path)
+        after_html = hashlib.sha256(html).hexdigest()
+        content_changed = before_db != after_db or before_html != after_html or before != after
         status.update(
             changed=bool(content_changed),
             fetch_ok=bool(fetch_ok),
+            failed_symbols=failed,
             pruned=pruned,
             html_bytes=len(html),
+            html_sha256=after_html,
+            database_sha256=after_db,
             database_days=totals,
             before=before,
             after=after,
         )
+    if args.build_only and file_digest(db_path) != before_db:
+        raise SystemExit("build-only 改動了行情庫，已中止")
     atomic(DATA / "ci_status.json", (json.dumps(status, ensure_ascii=False, indent=2) + "\n").encode())
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     if args.ci and not args.build_only and not fetch_ok:

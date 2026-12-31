@@ -20,12 +20,15 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    outputs:
+      changed: ${{ steps.update.outputs.changed }}
+      fetch_ok: ${{ steps.update.outputs.fetch_ok }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -48,6 +51,7 @@ jobs:
           npm install --prefix tmp/test-node jsdom@24
 
       - name: Probe public data sources
+        if: ${{ github.event.inputs.build_only != 'true' }}
         run: python3 scripts/probe_sources.py
 
       - name: Download, merge, prune, and rebuild HTML
@@ -67,12 +71,19 @@ jobs:
           from pathlib import Path
           status = json.loads(Path("data/ci_status.json").read_text(encoding="utf-8"))
           print(json.dumps(status, ensure_ascii=False, indent=2))
+          if status.get("failed_symbols"):
+              print("失敗商品：" + ", ".join(status["failed_symbols"]))
           if not status.get("fetch_ok", True):
               raise SystemExit("抓取失敗，保留既有網頁不推送")
           Path("data/changed.flag").write_text(
               "1\n" if status.get("changed") else "0\n", encoding="utf-8"
           )
           PY
+          echo "changed=$(cat data/changed.flag | tr -d '\n')" >> "$GITHUB_OUTPUT"
+          echo "fetch_ok=true" >> "$GITHUB_OUTPUT"
+          mkdir -p /tmp/market-data
+          cp -a index.html data/market.sqlite3 data/coverage.json data/stock_download.json /tmp/market-data/ || true
+          cp data/ci_status.json data/changed.flag /tmp/market-data/
 
       - name: Run unit tests
         run: |
@@ -80,6 +91,15 @@ jobs:
           node --test tests/engine.test.cjs tests/execution.test.cjs tests/performance.test.cjs
           python3 -B -m unittest discover -s tests -p 'test_*.py' -v
           node tests/workflow.cjs
+
+      - name: 確認成品與資料庫重打包一致
+        run: |
+          set -euo pipefail
+          cp data/market.sqlite3 /tmp/market.sqlite3.before
+          cp index.html /tmp/index.html.before
+          python3 -B update_data.py --build-only --db-days 60 --html-days 45
+          cmp data/market.sqlite3 /tmp/market.sqlite3.before
+          cmp index.html /tmp/index.html.before
 
       - name: Upload coverage summary
         if: always()
@@ -93,22 +113,55 @@ jobs:
             data/stock_download.json
           if-no-files-found: ignore
 
-      # 僅 main 上的排程／手動觸發可寫回；且只允許資料與打包成品，不改程式。
-      - name: Commit data files to main if changed
+      - name: Upload rebuilt data for main commit
         if: >
           github.ref == 'refs/heads/main' &&
           (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@v4
+        with:
+          name: market-data-commit
+          path: |
+            index.html
+            data/market.sqlite3
+            data/coverage.json
+            data/stock_download.json
+            data/ci_status.json
+            data/changed.flag
+
+  commit:
+    needs: update
+    if: >
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+      needs.update.outputs.changed == '1' &&
+      needs.update.outputs.fetch_ok == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: market-data-commit
+          path: incoming
+      - name: Commit data files to main if changed
         run: |
           set -euo pipefail
-          if [ "$(cat data/changed.flag)" != "1" ]; then
+          if [ "$(cat incoming/data/changed.flag)" != "1" ]; then
             echo "沒有新行情，略過 commit"
             exit 0
+          fi
+          cp incoming/index.html index.html
+          cp incoming/data/market.sqlite3 data/market.sqlite3
+          cp incoming/data/coverage.json data/coverage.json
+          if [ -f incoming/data/stock_download.json ]; then
+            cp incoming/data/stock_download.json data/stock_download.json
           fi
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          # 只暫存允許的資料檔；其他變更一律拒絕，避免誤改程式。
           ALLOWED=(
             index.html
             data/market.sqlite3
@@ -141,3 +194,11 @@ jobs:
           DAY=$(TZ=Asia/Taipei date +%F)
           git commit -m "chore: 自動更新行情資料 ${DAY}"
           git push origin HEAD:main
+
+      - name: 請 GitHub Pages 重新部署
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # GITHUB_TOKEN 推送不會觸發 Pages 建置，所以在同一個流程裡要求重建。
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/pages/builds"

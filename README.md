@@ -29,7 +29,7 @@ Yahoo 1 分 K 大約只能回補一週，因此需要每天跑才能把歷史天
 
 ```sh
 python3 update_data.py              # 抓資料 + 增量匯入 + 打包 index.html
-python3 update_data.py --build-only # 只打包
+python3 update_data.py --build-only # 只依現有資料庫打包，不匯入、不清理、不改資料庫
 python3 update_data.py --db-days 60 --html-days 45
 ```
 

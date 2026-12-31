@@ -3,19 +3,34 @@
 import json
 import re
 import subprocess
-import sys
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
+TAIPEI = ZoneInfo("Asia/Taipei")
 
+
+def probe_day(now=None):
+    """用台北最近一個已可能有官方資料的平日，避免寫死日期。"""
+    now = now or datetime.now(TAIPEI)
+    day = now.date()
+    if now.hour < 16:
+        day -= timedelta(days=1)
+    while day.weekday() >= 5:
+        day -= timedelta(days=1)
+    return day
+
+
+DAY = probe_day()
 PROBES = {
     "taifex_list": "https://www.taifex.com.tw/cht/3/dlFutPrevious30DaysSalesData",
     "yahoo_nq": "https://query1.finance.yahoo.com/v8/finance/chart/NQ=F?interval=1m&range=7d",
     "yahoo_2330": "https://query1.finance.yahoo.com/v8/finance/chart/2330.TW?interval=1m&range=5d",
-    "twse_daytrade": "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date=20261230&selectType=All&response=json",
-    "tpex_daytrade": "https://www.tpex.org.tw/www/zh-tw/intraday/list?date=2026%2F12%2F30&response=json",
-    "twse_limits": "https://www.twse.com.tw/exchangeReport/TWT84U?date=20261230&response=json",
+    "twse_daytrade": f"https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U?date={DAY:%Y%m%d}&selectType=All&response=json",
+    "tpex_daytrade": f"https://www.tpex.org.tw/www/zh-tw/intraday/list?date={DAY:%Y}%2F{DAY:%m}%2F{DAY:%d}&response=json",
+    "twse_limits": f"https://www.twse.com.tw/exchangeReport/TWT84U?date={DAY:%Y%m%d}&response=json",
 }
 
 
@@ -31,7 +46,7 @@ def probe_one(name, url):
     for attempt in range(3):
         try:
             raw = fetch(url)
-            result = {"ok": True, "bytes": len(raw), "attempts": attempt + 1}
+            result = {"ok": True, "bytes": len(raw), "attempts": attempt + 1, "day": DAY.isoformat()}
             if name == "taifex_list":
                 links = re.findall(r"Daily_\d{4}_\d{2}_\d{2}\.zip", raw.decode("utf-8", "replace"))
                 result["zip_links"] = len(dict.fromkeys(links))
@@ -48,7 +63,7 @@ def probe_one(name, url):
             return result, None
         except subprocess.CalledProcessError as exc:
             last_error = (exc.stderr or exc.output or b"").decode("utf-8", "replace")[-300:]
-    return {"ok": False, "detail": last_error, "attempts": 3}, name
+    return {"ok": False, "detail": last_error, "attempts": 3, "day": DAY.isoformat()}, name
 
 
 def main():
@@ -68,4 +83,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-    sys.exit(0)

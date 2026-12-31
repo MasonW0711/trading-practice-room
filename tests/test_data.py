@@ -50,6 +50,52 @@ class DataTests(unittest.TestCase):
             )
             self.assertEqual(db.execute("SELECT COUNT(*) FROM minute_bars").fetchone()[0], 2)
 
+    def test_prune_keeps_settlement_before_earliest_tx_day(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.executescript(app.SCHEMA)
+            for day, section in (("2026-11-19", "日盤"), ("2026-11-20", "日盤"), ("2026-11-23", "日盤")):
+                key = f"{day}/{section}"
+                db.execute("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?)",
+                           ("TX", key, day, section, 1, 2, "202612", "test"))
+                db.execute("INSERT INTO minute_bars VALUES (?,?,?,?,?,?,?,?)",
+                           ("TX", key, 1, 1, 1, 1, 1, 1))
+            for day in ("2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20"):
+                db.execute("INSERT INTO tx_settlements VALUES (?,?,?,?)", (day, "202612", 100, 1))
+            app.prune(db, 2)
+            kept = [row[0] for row in db.execute("SELECT DISTINCT day FROM sessions WHERE symbol='TX' ORDER BY day")]
+            self.assertEqual(kept, ["2026-11-20", "2026-11-23"])
+            settlements = [row[0] for row in db.execute("SELECT day FROM tx_settlements ORDER BY day")]
+            self.assertEqual(settlements, ["2026-11-19", "2026-11-20"])
+            self.assertNotIn("2026-11-17", settlements)
+
+    def test_import_raw_does_not_rewrite_existing_minutes(self):
+        with TemporaryDirectory() as directory:
+            raw = Path(directory)
+            (raw / "Yahoo_NQ_keep.json").write_bytes(b"{}")
+            batches = [("2026-12-01", "電子盤", 10, 11, "", [[10, 9, 9, 9, 9, 9], [11, 3, 4, 2, 3, 3]])]
+            with closing(sqlite3.connect(":memory:")) as db:
+                db.executescript(app.SCHEMA)
+                db.execute("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?)",
+                           ("NQ", "2026-12-01/電子盤", "2026-12-01", "電子盤", 10, 10, "", "old"))
+                db.execute("INSERT INTO minute_bars VALUES (?,?,?,?,?,?,?,?)",
+                           ("NQ", "2026-12-01/電子盤", 10, 1, 2, 0.5, 1.5, 9))
+                with patch.object(app, "RAW", raw), patch.object(app, "yahoo_sessions", return_value=batches):
+                    self.assertEqual(app.import_raw(db), [])
+                row = db.execute(
+                    "SELECT open, high, low, close, volume FROM minute_bars WHERE minute=10"
+                ).fetchone()
+                self.assertEqual(row, (1, 2, 0.5, 1.5, 9))
+                added = db.execute(
+                    "SELECT open, close FROM minute_bars WHERE minute=11"
+                ).fetchone()
+                self.assertEqual(added, (3, 3))
+
+    def test_build_only_does_not_change_database(self):
+        db_path = app.DATA / "market.sqlite3"
+        before = db_path.read_bytes()
+        app.main(["--build-only"])
+        self.assertEqual(db_path.read_bytes(), before)
+
     def test_tx_official_archive_and_roll(self):
         self.require_raw("Daily_2026_12_16.zip", "Daily_2026_12_17.zip")
         file = app.RAW / "Daily_2026_12_16.zip"

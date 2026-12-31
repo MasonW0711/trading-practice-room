@@ -382,10 +382,6 @@ def import_stocks(db, raw_dir):
                     rows[minute] = [*row, path.name] if minute == first else row
 
     with db:
-        db.execute("DELETE FROM minute_bars AS bar WHERE EXISTS (SELECT 1 FROM sessions AS session "
-                   "WHERE session.symbol=bar.symbol AND session.id=bar.session AND session.section=? "
-                   "AND bar.minute>=session.last_minute-? AND bar.minute<session.last_minute)",
-                   (SECTION, CLOSING_CALL_MINUTES))
         for (code, suffix, day), rows in sorted(grouped.items()):
             source = "twse" if suffix == "TW" else "tpex"
             daily = official.get((source, "daily"), {})
@@ -403,7 +399,9 @@ def import_stocks(db, raw_dir):
             if auction and (len(set(auction[1:5])) != 1 or official_close is None or auction[4] != official_close):
                 del rows[end]
                 auction = None
-            if not auction:
+            existing_minutes = {row[0] for row in db.execute(
+                "SELECT minute FROM minute_bars WHERE symbol=? AND session=?", (code, key))}
+            if not auction and end not in existing_minutes:
                 db.execute("DELETE FROM minute_bars WHERE symbol=? AND session=? AND minute=?", (code, key, end))
             if not rows:
                 continue
@@ -437,17 +435,18 @@ def import_stocks(db, raw_dir):
                 )
                 if not kept:
                     del rows[minute]
-            db.execute("DELETE FROM minute_bars WHERE symbol=? AND session=? AND volume=0", (code, key))
             if not rows and existing_first is None:
                 continue
             db.execute("UPDATE stock_catalog SET suffix=?, label=CASE WHEN ? IS NULL THEN label ELSE ? END "
                        "WHERE symbol=?", (suffix, record.get("label"), record.get("label"), code))
             db.execute("INSERT OR IGNORE INTO sessions VALUES (?,?,?,?,?,?,?,?)",
                        (code, key, day, SECTION, start, end, "", f"Yahoo Finance {code}.{suffix}"))
-            db.executemany("INSERT OR REPLACE INTO minute_bars VALUES (?,?,?,?,?,?,?,?)",
-                           ((code, key, *row[:6]) for row in rows.values()))
-            db.execute("INSERT INTO stock_meta VALUES (?,?,?) ON CONFLICT(symbol,session) "
-                       "DO UPDATE SET metadata=excluded.metadata", (code, key, json.dumps(details, ensure_ascii=False)))
+            fresh = [(code, key, *row[:6]) for minute, row in rows.items() if minute not in existing_minutes]
+            if fresh:
+                db.executemany("INSERT INTO minute_bars VALUES (?,?,?,?,?,?,?,?)", fresh)
+            # 已有官方核對資料就保留，避免不完整的快取把漲跌停洗掉。
+            db.execute("INSERT OR IGNORE INTO stock_meta VALUES (?,?,?)",
+                       (code, key, json.dumps(details, ensure_ascii=False)))
         db.execute("DELETE FROM sessions AS session WHERE session.section=? AND NOT EXISTS ("
                    "SELECT 1 FROM minute_bars AS bar WHERE bar.symbol=session.symbol AND bar.session=session.id)",
                    (SECTION,))
