@@ -1,0 +1,166 @@
+import csv
+from base64 import b64decode
+from contextlib import closing
+from datetime import date, datetime, time
+import io
+import json
+from pathlib import Path
+import re
+import sqlite3
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+import zipfile
+
+import update_data as app
+
+
+class DataTests(unittest.TestCase):
+    def test_known_tick_aggregation(self):
+        ticks = [(2, 1, 103, 8), (1, 3, 104, 2), (1, 0, 100, 3), (1, 3, 102, 1), (1, 10, 99, 4)]
+        self.assertEqual(app.aggregate_tx(ticks), [[1, 100, 104, 99, 99, 10], [2, 103, 103, 103, 103, 8]])
+
+    def test_tx_touch_path_preserves_same_second_input_order(self):
+        paths = {}
+        ticks = [(1, 0, 100, 3), (1, 1, 100, 5), (1, 3, 230, 2), (1, 3, 99, 4), (1, 60, 100, 6)]
+        self.assertEqual(app.aggregate_tx(ticks, paths), [[1, 100, 230, 99, 100, 20]])
+        self.assertEqual(bytes(paths[1]), bytes([0, 0, 3, 132, 2, 0, 133, 2, 57, 2]))
+
+    def test_tx_official_archive_and_roll(self):
+        file = app.RAW / "Daily_2026_12_16.zip"
+        self.assertTrue(file.is_file())
+        sessions = {row[1]: row for row in app.tx_sessions(file, file.read_bytes())}
+        day = sessions["日盤"]
+        self.assertEqual((day[0], day[4]), ("2026-12-16", "202612"))
+        self.assertEqual((app.minute_for(date(2026, 12, 16), time(8, 45), app.TAIPEI),
+                          app.minute_for(date(2026, 12, 16), time(13, 29), app.TAIPEI)), (day[2], day[3]))
+        with zipfile.ZipFile(file) as archive:
+            with io.TextIOWrapper(archive.open(archive.namelist()[0]), encoding="cp950") as stream:
+                reader = csv.DictReader(stream)
+                first_minute = [(int(row["成交價格"]), int(row["成交數量(B+S)"])) for row in reader
+                                if row["成交日期"] == "20261216" and row["商品代號"].strip() == "TX"
+                                and row["到期月份(週別)"].strip() == "202612" and row["成交時間"].startswith("0845")]
+        prices, volume = zip(*first_minute)
+        self.assertEqual(day[5][0], [day[2], prices[0], max(prices), min(prices), prices[-1], sum(volume) // 2])
+        night = sessions["夜盤"]
+        self.assertEqual(datetime.fromtimestamp(night[5][0][0] * 60, app.TAIPEI).date(), date(2026, 12, 15))
+        self.assertEqual(datetime.fromtimestamp(night[5][-1][0] * 60, app.TAIPEI).date(), date(2026, 12, 16))
+        next_file = app.RAW / "Daily_2026_12_17.zip"
+        self.assertTrue(all(row[4] == "202701" for row in app.tx_sessions(next_file, next_file.read_bytes())))
+        by_volume = list(app.tx_sessions(file, file.read_bytes(), {"202612": 1, "202701": 2}))
+        self.assertTrue(all(row[4] == "202701" for row in by_volume))
+
+    def test_yahoo_real_raw_is_minute_data_and_excludes_unfinished_day(self):
+        for symbol in ("NQ", "ES", "CL", "GC"):
+            with self.subTest(symbol=symbol):
+                path = app.RAW / f"Yahoo_{symbol}_20261231_7d.json"
+                diagnostics = {}
+                batch = list(app.yahoo_sessions(symbol, path.read_bytes(), diagnostics=diagnostics))
+                self.assertEqual(len(batch), 6)
+                self.assertEqual(batch[-1][0], "2026-12-30")
+                self.assertEqual(diagnostics["raw_rows"], diagnostics["accepted_rows"] + sum(diagnostics["excluded"].values()))
+                self.assertGreater(diagnostics["excluded"]["unaligned_timestamp"], 0)
+                for day, _, start, end, _, bars in batch:
+                    self.assertEqual(list({row[0]: None for row in bars}), sorted({row[0] for row in bars}))
+                    self.assertTrue(all(start <= r[0] <= end and r[3] <= min(r[1], r[4]) and
+                                        r[2] >= max(r[1], r[4]) and r[5] >= 0 for r in bars))
+                    self.assertEqual(datetime.fromtimestamp(end * 60, app.NY).date().isoformat(), day)
+
+    def test_yahoo_windows_cover_rolling_limit_without_exceeding_seven_days(self):
+        for day in (date(2026, 3, 10), date(2026, 11, 3), date(2026, 12, 31)):
+            with self.subTest(day=day):
+                now = datetime.combine(day, time(20, 17, 25), app.NY)
+                windows = list(app.yahoo_windows(now))
+                self.assertEqual(windows[0][1], int(now.timestamp()) // 60 * 60)
+                self.assertEqual(windows[0][1] - windows[-1][0], 30 * 86400 - 60)
+                for start, end in windows:
+                    self.assertLessEqual(end - start, 7 * 86400)
+                    self.assertGreater(end, start)
+                for current, older in zip(windows, windows[1:]):
+                    self.assertEqual(current[0], older[1])
+                    self.assertEqual(datetime.fromtimestamp(current[0], app.NY).time(), time(18))
+
+    def test_yahoo_segment_ingest_keeps_final_candle_and_existing_days(self):
+        raw = (app.RAW / "Yahoo_NQ_20261231_7d.json").read_bytes()
+        days = (date(2026, 12, 29), date(2026, 12, 30))
+        seconds = lambda day, clock: app.minute_for(day, clock, app.NY) * 60
+        windows = [
+            (seconds(date(2026, 12, 28), time(18)), seconds(days[0], time(17))),
+            (seconds(days[0], time(18)), seconds(days[1], time(17))),
+        ]
+        now = datetime.combine(days[1], time(18, 30), app.NY)
+        with TemporaryDirectory(dir=app.TMP) as directory, closing(sqlite3.connect(":memory:")) as db:
+            db.executescript(app.SCHEMA)
+            with patch.object(app, "RAW", Path(directory)), patch.object(app, "fetch", return_value=raw) as fetch:
+                for index, window in enumerate(windows, 1):
+                    result = app.fetch_yahoo("NQ", now, window)
+                    self.assertEqual(result["status"], "ok")
+                    self.assertIn(f"period1={window[0]}&period2={window[1]}", fetch.call_args.args[0])
+                    self.assertEqual(app.import_raw(db), [])
+                    self.assertEqual(app.import_raw(db), [])
+                    rows = db.execute("SELECT day,MAX(minute) FROM sessions JOIN minute_bars "
+                                      "ON sessions.id=minute_bars.session AND sessions.symbol=minute_bars.symbol "
+                                      "GROUP BY day ORDER BY day").fetchall()
+                    self.assertEqual(rows, [(day.isoformat(), seconds(day, time(16, 59)) // 60) for day in days[:index]])
+
+    def test_yahoo_preserves_raw_empty_and_rejected_segments_without_importing_them(self):
+        chart = json.loads((app.RAW / "Yahoo_NQ_20261231_7d.json").read_bytes())
+        chart["chart"]["result"][0].pop("timestamp")
+        chart["chart"]["result"][0]["indicators"] = {}
+        empty = json.dumps(chart).encode()
+        rejected = subprocess.CalledProcessError(
+            22, ["curl"], output=b'{"chart":{"result":null,"error":{"description":"outside last 30 days"}}}',
+            stderr=b"curl: (22) HTTP 422",
+        )
+        now = datetime.combine(date(2026, 12, 30), time(20), app.NY)
+        with TemporaryDirectory(dir=app.TMP) as directory, patch.object(app, "RAW", Path(directory)):
+            with patch.object(app, "fetch", side_effect=[empty, rejected]):
+                result = app.fetch_yahoo("NQ", now, next(app.yahoo_windows(now)))
+            self.assertEqual([a["status"] for a in result["attempts"]], ["empty", "rejected"])
+            self.assertEqual(result["status"], "rejected")
+            self.assertEqual(result["attempts"][1]["detail"], "outside last 30 days")
+            self.assertEqual(result["attempts"][0]["raw_rows"], 0)
+            for attempt, source in zip(result["attempts"], [empty, rejected.output]):
+                self.assertEqual((Path(directory) / attempt["response_file"]).read_bytes(), source)
+            with patch.object(app, "fetch", return_value=rejected.output):
+                result = app.fetch_yahoo("NQ", now, next(app.yahoo_windows(now)))
+            self.assertEqual([a["status"] for a in result["attempts"]], ["rejected", "rejected"])
+            with closing(sqlite3.connect(":memory:")) as db:
+                db.executescript(app.SCHEMA)
+                self.assertEqual(app.import_raw(db), [])
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM imports").fetchone()[0], 0)
+
+    def test_offline_bundle_matches_database_and_report(self):
+        report = json.loads((app.DATA / "coverage.json").read_text())
+        path = app.ROOT / "手單練習室_v1_20261231.html"
+        content = path.read_text()
+        self.assertEqual(path.stat().st_size, report["html_bytes"])
+        self.assertLess(path.stat().st_size, 20_000_000)
+        self.assertNotRegex(content, r'''(?i)\b(?:src|href|srcset|poster|action)\s*=\s*["']?(?:https?:)?//''')
+        self.assertNotRegex(content, r"(?i)@import\b|\burl\([^)]*(?:https?:)?//")
+        self.assertNotRegex(content, r"\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\s*\(")
+        self.assertIn("connect-src 'none'", content)
+        data = json.loads(re.search(r'<script id="market-data" type="application/json">(.+?)</script>', content).group(1))
+        with closing(sqlite3.connect(app.DATA / "market.sqlite3")) as db:
+            self.assertEqual(db.execute("PRAGMA quick_check").fetchone()[0], "ok")
+            rebuilt_data, rebuilt_html = app.package(db, report["html_days_limit"])
+            self.assertEqual(data, rebuilt_data)
+            self.assertEqual(path.read_bytes(), rebuilt_html)
+        for symbol, sessions in data.items():
+            self.assertTrue(sessions)
+            for field, value in app.quality(sessions, stock=symbol not in app.TICKS).items():
+                self.assertEqual(report["symbols"][symbol][field], value)
+        self.assertEqual(report["symbols"]["TX"]["tick_minutes"], report["symbols"]["TX"]["bars"])
+        for session in data["TX"]:
+            self.assertEqual(len(session["ticks"]), len(session["rows"]))
+            self.assertTrue(all(b64decode(path) for path in session["ticks"]))
+        locked_day = next((s for s in data["TX"] if s["day"] == "2026-11-24" and s["section"] == "日盤"), None)
+        if locked_day and locked_day["contract"] == "202612":
+            self.assertEqual(locked_day["limits"], {"up": 40324, "down": 32994, "settlement": 36659,
+                                                   "referenceDay": "2026-11-23"})
+            self.assertTrue(any(bar[1:5] == [40324] * 4 for bar in locked_day["rows"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,830 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const E = require('../src/engine.js');
+const { build } = require('../src/performance.js');
+
+const root = path.resolve(__dirname, '..');
+const html = path.join(root, '手單練習室_v1_20261231.html');
+const tmp = path.join(root, 'tmp');
+const fileUrl = pathToFileURL(html).href;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const htmlSource = fs.readFileSync(html, 'utf8');
+E.registerStocks(JSON.parse(htmlSource.match(/<script id="stock-catalog" type="application\/json">([^<]*)<\/script>/)[1]));
+const marketData = JSON.parse(htmlSource.match(/<script id="market-data" type="application\/json">([^<]*)<\/script>/)[1]);
+
+async function until(check, label) {
+  for (let i = 0; i < 75; i++) {
+    if (await check()) return;
+    await sleep(40);
+  }
+  throw new Error('未看見預期畫面：' + label);
+}
+
+async function workflow(d) {
+  const text = (selector) => d.text(selector);
+  const click = (selector) => d.click(selector);
+  const set = (selector, value) => d.set(selector, value);
+  await click('[data-page="settings"]');
+  await set('#capitalTWD', '500000');
+  await set('#capitalUSD', '20000');
+  await click('#capitalForm button[type="submit"]');
+  assert.match(await text('#notice'), /期初本金已儲存/);
+  await set('#methods', '順勢拉回\n區間突破');
+  await set('#n-ema', '7');
+  await set('#on-sma', true);
+  await set('#on-bb', true);
+  await set('#vwapSource', 'close');
+  await set('#vwapStart', 'main');
+  await set('#exchangeClock', true);
+  await set('#colors', 'red');
+  await click('#preferences button[type="submit"]');
+  assert.match(await text('#notice'), /已儲存顯示/);
+  await set('#atmUnit', 'money');
+  await set('#atmAuto', false);
+  await set('#fee', '2');
+  await set('#marginPerContract', '12500');
+  await set('#autoBE', true);
+  await set('#stop0', '30000');
+  await set('#target0', '40000');
+  await click('#addLeg');
+  await set('#stop1', '32000');
+  await set('#target1', '42000');
+  await click('#atmForm button[type="submit"]');
+  assert.match(await text('#notice'), /已儲存 ATM/);
+  assert.match(await text('#coverage'), /臺灣期貨交易所/);
+
+  await click('[data-page="practice"]');
+  await set('#layout', 'stack');
+  assert.equal(await d.attribute('#charts', 'data-layout'), 'stack');
+  await set('#layout', 'single');
+  assert.equal(await d.hidden('#chartBBox'), true);
+  await set('#layout', 'side');
+  await set('#periodA', '5');
+  await set('#periodB', '1');
+  await set('#speed', '30');
+  await click('#draw');
+  await until(async () => /5K/.test(await text('#chartALabel')) && /收/.test(await text('#chartAPrice')), '雙圖完成渲染');
+  assert.equal(await text('#ticker'), 'NQ');
+  const initialClock = await text('#displayClock');
+  assert.match(initialClock, /^(21:31|22:31)$/);
+  assert.match(await text('#exchangeTime'), /08:31 CT/);
+  assert.doesNotMatch(await text('#exchangeTime'), /\d{4}-\d{2}-\d{2}/);
+  assert.equal(await d.hidden('#chartBBox'), false);
+  assert.match(await text('#chartBLabel'), /1K/);
+  assert.match(await text('#legendA'), /EMA 7/);
+  assert.match(await text('#legendA'), /布林通道 20/);
+  assert.match(await text('#atmShort'), /2 口 · USD · 保本/);
+  assert.match(await text('#orderRisk'), /第 1 口 30,000.*第 2 口 32,000.*合計 62,000 USD/);
+  assert.match(await text('#orderRisk'), /保證金 25,000 USD.*餘額 20,000 USD.*310%.*停損風險超過餘額.*所需保證金超過餘額/);
+  await d.key('#chartA', 'ArrowLeft');
+  await until(async () => /歷史/.test(await text('#chartALabel')), '瀏覽暖機歷史');
+  await d.key('#chartA', 'End');
+  await until(async () => !/歷史/.test(await text('#chartALabel')), '返回目前 K 棒');
+
+  await click('#play');
+  await until(async () => (await text('#displayClock')) !== initialClock, '播放時鐘前進');
+  await click('#pause');
+  const paused = await text('#displayClock');
+  await sleep(85);
+  assert.equal(await text('#displayClock'), paused);
+  await click('#next');
+  assert.notEqual(await text('#displayClock'), paused);
+
+  await set('#reason', '開盤區間未確認，先觀望。');
+  await click('#observe');
+  assert.match(await text('#progressText'), /出手 0／100 · 觀望 1/);
+  await click('#long');
+  assert.match(await text('#notice'), /理由/);
+  await click('#methodButtons button');
+  await set('#reason', '區間突破後順勢拉回，守住均線。');
+  await click('#long');
+  assert.match(await text('#orderState'), /進場待成交/);
+  assert.match(await text('#notice'), /所需保證金超過餘額/);
+  await d.reload();
+  assert.match(await text('#orderState'), /進場待成交/);
+  await click('#next');
+  assert.match(await text('#orderState'), /持多單/);
+  assert.equal((await text('#position')).includes('持有'), true);
+  await d.reload();
+  assert.match(await text('#orderState'), /持多單/);
+  assert.match(await text('#runStatus'), /已暫停/);
+  if (d.screenshot) await d.screenshot();
+  await click('#next');
+  await click('#flatten');
+  assert.match(await text('#orderState'), /平倉待成交/);
+  await click('#next');
+  assert.match(await text('#position'), /手動/);
+  assert.match(await text('#progressText'), /出手 1／100 · 觀望 1/);
+
+  await click('[data-page="review"]');
+  assert.match(await text('#sample'), /NQ 出手 1／100 · 觀望 1 · 樣本不足/);
+  assert.match(await text('#pnl'), /先停損.*先停利/);
+  assert.match(await text('#reviewCards'), /至少一口手動 100%/);
+  assert.match(await text('#reviewCards'), /順勢拉回/);
+  assert.match(await text('#records'), /回合未揭露/);
+  const unrevealed = await d.download('#quickExport');
+  assert.doesNotMatch(unrevealed, /\d{4}-\d\d-\d\d|"minute":/);
+  assert.equal(E.readBackup(unrevealed, 'csv').records.length, 2);
+  assert.equal(E.readBackup(unrevealed, 'csv').rounds.length, 0);
+  const maskedTrade = E.readBackup(unrevealed, 'csv').records.find(r => r.type === 'trade');
+  assert.equal(maskedTrade.excursions.mae.moneyAt, null);
+  assert.match(maskedTrade.bookedAt, /^\d{4}-\d{2}-\d{2}T/);
+  const nextTrade = { ...maskedTrade, id: 'next', bookedAt: new Date(Date.parse(maskedTrade.bookedAt) + 1).toISOString() };
+  assert.deepEqual(build([nextTrade, maskedTrade]).accounts.USD.curve.slice(1).map(point => point.id),
+    [maskedTrade.id, nextTrade.id]);
+  await click('[data-page="performance"]');
+  assert.match(await text('#performanceAccounts'), /台幣期貨 TWD.*500,000.*美元期貨 USD.*20,000/);
+  assert.match(await text('#performanceAccounts'), /每筆淨期望值.*扣費稅前（已含滑價）.*滑價成本.*1 筆 · 樣本不足/);
+  assert.match(await text('#performanceAccounts'), /平均每做一筆.*已揭露 0 個交易日/);
+  assert.match(await text('#performanceTrades'), /NQ · 做多.*手動.*MAE.*MFE.*展開分口/);
+  assert.doesNotMatch(await text('#performanceTrades'), /\d{4}-\d\d-\d\d/);
+  assert.match(await text('#performanceTrades details'), /第 1 口.*第 2 口/);
+  await set('#performanceMethod', '順勢拉回');
+  assert.match(await text('#performanceGroups'), /NQ · 順勢拉回/);
+  assert.match(await text('#performanceGroups'), /每口 · 淨 · USD.*淨 R 期望值/);
+  const maskedReport = await d.download('#performanceExport');
+  assert.match(maskedReport, /期初本金.*MAE點數時間 UTC.*MFE金額時間 UTC/);
+  assert.match(maskedReport, /分口.*NQ/);
+  assert.doesNotMatch(maskedReport, /\d{4}-\d\d-\d\d/);
+  await click('[data-page="practice"]');
+  await click('#finish');
+  assert.match(await text('#exchangeTime'), /\d{4}-\d{2}-\d{2}/);
+  const firstDay = (await text('#exchangeTime')).slice(0, 10);
+  await click('#draw');
+  await click('#methodButtons button');
+  await set('#reason', '提前結束測試，取消尚未成交的進場。');
+  await click('#short');
+  assert.match(await text('#orderState'), /進場待成交/);
+  await click('#finish');
+  assert.match(await text('#notice'), /進場委託已取消/);
+  assert.notEqual((await text('#exchangeTime')).slice(0, 10), firstDay);
+
+  await click('[data-page="settings"]');
+  const json = await d.download('#jsonExport');
+  const csv = await d.download('#csvExport');
+  const expected = E.readBackup(json, 'json');
+  assert.deepEqual(E.readBackup(csv, 'csv'), expected);
+  assert.equal(expected.records.length, 2);
+  assert.equal(expected.rounds.length, 2);
+  assert.equal(expected.rounds[1].trades, 0);
+  assert.equal(expected.rounds[1].cancelledEntries[0].direction, -1);
+  assert.equal(expected.settings.overlays.vwap.source, 'close');
+  assert.deepEqual(expected.settings.capital, { TWD: 500000, USD: 20000, STOCK: 0 });
+  assert.equal(expected.settings.marginBook.NQ, 12500);
+  assert.equal(expected.records.filter(r => r.type === 'trade')[0].legs.length, 2);
+  const trade = expected.records.find(r => r.type === 'trade');
+  assert.equal(trade.quantity, 2);
+  assert.equal(trade.entrySlippageTicks, 1);
+  assert.equal(trade.cost, 8);
+  assert.equal(trade.riskBasis.version, E.riskVersion);
+  assert.equal(trade.excursionBasis, 'trade-gross');
+  assert.ok(trade.riskBasis.sampleDays >= 1);
+  assert.ok(trade.riskBasis.median > 0);
+  assert.match(trade.excursions.mae.moneyAt, /^\d{4}-\d{2}-\d{2}T/);
+  assert.match(trade.legs[1].excursions.mfe.at, /^\d{4}-\d{2}-\d{2}T/);
+  assert.match(trade.entryAt, /^\d{4}-\d{2}-\d{2}T/);
+  assert.match(trade.legs[0].exit.at, /^\d{4}-\d{2}-\d{2}T/);
+  assert.match(expected.records[0].day, /^\d{4}-\d{2}-\d{2}$/);
+  await click('[data-page="performance"]');
+  const usdEquity = await d.attribute('#performanceAccounts [data-account="USD"] canvas', 'aria-label');
+  const usdBalance = new Intl.NumberFormat('zh-TW').format(20000 + trade.net);
+  assert.ok(usdEquity.includes('期末 ' + usdBalance), usdEquity);
+  assert.match(await d.download('#performanceExport'), /\d{4}-\d\d-\d\dT/);
+
+  await d.reload();
+  assert.match(await text('#progressText'), /NQ 出手 1／100 · 觀望 1/);
+  await click('[data-page="settings"]');
+  await d.upload('#backupFile', 'backup.json', json);
+  await until(async () => /新增 0 筆/.test(await text('#notice')), 'JSON 匯入去重');
+  await d.upload('#backupFile', 'backup.csv', csv);
+  await until(async () => /已還原設定/.test(await text('#notice')), 'CSV 匯入');
+  const old = JSON.parse(json);
+  old.version = 2;
+  old.records = [];
+  old.rounds = [];
+  delete old.settings.capital;
+  delete old.settings.marginBook;
+  delete old.settings.winRateWarning;
+  await d.upload('#backupFile', 'old.json', JSON.stringify(old));
+  await until(async () => /已還原設定/.test(await text('#notice')), '舊版匯入');
+  const afterLegacy = E.readBackup(await d.download('#jsonExport'), 'json').settings;
+  assert.deepEqual(afterLegacy.capital, { TWD: 500000, USD: 20000, STOCK: 0 });
+  assert.equal(afterLegacy.marginBook.NQ, 12500);
+  assert.equal(afterLegacy.winRateWarning, 50);
+
+  // 兩個測試交易日讓台幣正式樣本有歷史窗口及兩種分鐘成交順序。
+  const txPaths = 'timestamp,open,high,low,close,volume\n' +
+    Array.from({ length: 31 }, (_, index) => {
+      const minute = String((45 + index) % 60).padStart(2, '0');
+      return `2025-11-05T0${index < 15 ? 8 : 9}:${minute}+08:00,100,101,99,100,300\n`;
+    }).join('') +
+    '2025-11-06T08:45+08:00,100,100,100,100,300\n' +
+    '2025-11-06T08:46+08:00,100,106,95,102,300\n' +
+    '2025-11-06T08:47+08:00,102,103,101,102,300\n';
+  await set('#csvSymbol', 'TX');
+  await d.upload('#marketFile', 'tx-paths-test.csv', txPaths);
+  await until(async () => /2025-11-06/.test(await text('#coverage')), '匯入 TX 雙情境測試行情');
+  await click('[data-page="practice"]');
+  await set('#symbol', 'TX');
+  await click('[data-page="settings"]');
+  await set('#atmAuto', false);
+  await set('#slippage', '0');
+  await set('#stop0', '2');
+  await set('#target0', '4');
+  await click('#atmForm button[type="submit"]');
+  await click('[data-page="practice"]');
+  await click('#draw');
+  await click('#methodButtons button');
+  await set('#reason', '檢查台幣帳戶兩個 1 分 K 情境。');
+  await click('#long');
+  await click('#next');
+  await click('#finish');
+  await click('[data-page="performance"]');
+  assert.match(await text('#performanceAccounts [data-account="TWD"]'), /未含手續費.*已揭露 1 個交易日、重複抽樣 0 筆.*只算首次抽到 1 筆.*順序對照.*先停損 -400／先停利 800/);
+  assert.match(await text('#performanceTrades'), /TX · 做多 · 順序不明.*分鐘估計.*先停利對照/);
+  const txReport = await d.download('#performanceExport');
+  assert.match(txReport, /順序不明/);
+  assert.match(txReport, /時間精度/);
+  if (d.screenshot) await d.screenshot('績效報表');
+  await click('[data-page="settings"]');
+
+  // 測試用 CSV。正式行情包沒有這些資料。
+  await set('#csvSymbol', 'NQ');
+  const shadowFixture = 'timestamp,open,high,low,close,volume\n' +
+    Array.from({ length: 31 }, (_, index) =>
+      `2025-11-03T${index < 30 ? '09:' + (30 + index) : '10:00'}-05:00,100,101,99,100,300\n`).join('') +
+    '2025-11-04T09:30-05:00,100,100,100,100,300\n' +
+    '2025-11-04T09:31-05:00,100,107,99,106,300\n' +
+    '2025-11-04T09:32-05:00,108,109,107,107.5,300\n' +
+    '2025-11-04T09:33-05:00,110,111,109,110,300\n';
+  await d.upload('#marketFile', 'shadow-test.csv', shadowFixture);
+  await until(async () => /2025-11-04/.test(await text('#coverage')), '匯入兩種成交路徑測試行情');
+  await click('[data-page="practice"]');
+  await set('#symbol', 'NQ');
+  await click('[data-page="settings"]');
+  await set('#atmUnit', 'points');
+  await set('#slippage', '0');
+  await set('#fee', '0');
+  await set('#stop0', '2');
+  await set('#target0', '4');
+  await set('#stop1', '4');
+  await set('#target1', '10');
+  await click('#atmForm button[type="submit"]');
+  await click('[data-page="practice"]');
+  await click('#draw');
+  assert.match(await text('#dataHint'), /使用者匯入 CSV/);
+  await click('#methodButtons button');
+  await set('#reason', '檢查提前結束時另一情境仍持倉。');
+  await click('#long');
+  await click('#next');
+  assert.match(await text('#orderState'), /空手/);
+  await click('#finish');
+  await click('[data-page="settings"]');
+  const shadowBackup = E.readBackup(await d.download('#jsonExport'), 'json');
+  const alternate = shadowBackup.records.at(-1).alternate.legs[1].exit;
+  assert.equal(alternate.price, 108);
+  assert.equal(alternate.reason, 'manual');
+  assert.equal(alternate.precision, 'open');
+  assert.equal(shadowBackup.records.at(-1).legacy, false);
+  await stockWorkflow(d);
+  await d.peerWrite();
+  assert.match(await text('#notice'), /唯讀/);
+  assert.equal(await d.disabled('#atmForm button[type="submit"]'), true);
+  await click('[data-page="practice"]');
+  assert.equal(await text('#runStatus'), '唯讀');
+  assert.equal(await d.disabled('#draw'), true);
+  if (d.mobile) {
+    await d.mobile();
+    await click('[data-page="performance"]');
+    await d.mobile();
+  }
+  assert.deepEqual(d.errors, []);
+}
+
+async function txTrialWorkflow(d) {
+  const { click, set, text } = d;
+  await click('[data-page="settings"]');
+  await set('#capitalTWD', '500000');
+  await click('#capitalForm button[type="submit"]');
+  await set('#csvSymbol', 'TX');
+  const fixture = 'timestamp,open,high,low,close,volume\n2025-11-03T08:45+08:00,20000,20001,19999,20000,3\n' +
+    '2025-11-03T08:46+08:00,20000,20002,19999,20001,4\n';
+  await d.upload('#marketFile', 'fixture.csv', fixture);
+  await until(async () => /2025-11-03/.test(await text('#coverage')), '1 分 K CSV 匯入與日期顯示');
+  await d.reload();
+  await click('[data-page="settings"]');
+  assert.match(await text('#coverage'), /使用者匯入 CSV/);
+
+  await click('[data-page="practice"]');
+  await set('#symbol', 'TX');
+  assert.match(await text('#contractSpec'), /每點 200 TWD/);
+  await click('#draw');
+  assert.equal(await text('#displayClock'), '08:46');
+  assert.match(await text('#dataHint'), /使用者匯入 CSV/);
+  assert.match(await text('#planHint'), /歷史樣本不足.*試用/);
+  await click('#methodButtons button');
+  await set('#reason', '反轉失敗，測試空單進場。');
+  await click('#short');
+  assert.match(await text('#orderState'), /進場待成交/);
+  await click('#next');
+  assert.match(await text('#runStatus'), /最後一根/);
+  assert.match(await text('#position'), /收盤 20002/);
+  assert.match(await text('#planHint'), /超過當根量/);
+  assert.match(await text('#progressText'), /TX 出手 0／100 · 觀望 0/);
+  assert.equal(await d.disabled('#short'), true);
+  assert.equal(await d.disabled('#long'), true);
+  assert.equal(await d.disabled('#observe'), false);
+  await set('#reason', '最後一根只記觀望。');
+  await click('#observe');
+  await click('#finish');
+  assert.match(await text('#runStatus'), /已結束/);
+  assert.match(await text('#progressText'), /TX 出手 0／100 · 觀望 1/);
+  await click('[data-page="settings"]');
+  const txBackup = E.readBackup(await d.download('#jsonExport'), 'json');
+  const txTrade = txBackup.records.find(r => r.symbol === 'TX' && r.type === 'trade');
+  assert.equal(txTrade.tax, 160);
+  assert.equal(txTrade.riskBasis.sampleDays, 0);
+  assert.equal(txTrade.legacy, true);
+  await click('[data-page="performance"]');
+  await set('#performanceMethod', '');
+  assert.match(await text('#performanceTrades'), /TX · 做空 · 試用/);
+  assert.match(await d.attribute('#performanceAccounts [data-account="TWD"] canvas', 'aria-label'), /期初 500,000，期末 500,000/);
+}
+
+async function stockWorkflow(d) {
+  const { click, set, text } = d;
+  await click('[data-page="practice"]');
+  await set('#market', 'stock');
+  await set('#symbol', '6488');
+  await set('#start', 'fixed');
+  await set('#fixed', '13:23');
+  await click('#draw');
+  assert.match(await text('#dataHint'), /Yahoo Finance.*6488/);
+  assert.match(await text('#contractSpec'), /每張 1,000 股/);
+  assert.match(await text('#planHint'), /漲停 .*跌停.*先賣後買未開放/);
+  assert.equal(await d.disabled('#short'), true);
+  await click('#next');
+  assert.match(await text('#planHint'), /缺 13:30 撮合資料/);
+  assert.equal(await text('#displayClock'), '13:25');
+  await set('#reason', '真實上櫃時段，確認尾端觀望。');
+  await click('#observe');
+  await click('#finish');
+  assert.match(await text('#progressText'), /6488 出手 0／100 · 觀望 1/);
+
+  await set('#symbol', '2330');
+  await click('#draw');
+  assert.match(await text('#displayClock'), /^09:0[1-6]$/);
+  assert.match(await text('#orderRisk'), /尚未設定本金，無法檢查資金是否足夠/);
+  await click('#finish');
+  await click('[data-page="review"]');
+  assert.match(await text('#roundRecords'), /2330 · 台股日盤商品首抽/);
+
+  await click('[data-page="settings"]');
+  await set('#capitalSTOCK', '350000');
+  await click('#capitalForm button[type="submit"]');
+  await set('#feeDiscount', '5');
+  await set('#slippage', '0');
+  await set('#atmAuto', false);
+  await set('#stop0', '3');
+  await set('#target0', '5');
+  await click('#addLeg');
+  await set('#stop1', '3');
+  await set('#target1', '5');
+  await click('#atmForm button[type="submit"]');
+  const header = 'timestamp,open,high,low,close,volume,reference_price,day_trade,short_allowed\n';
+  const csv = header +
+    Array.from({ length: 31 }, (_, m) =>
+      `2025-12-01 09:${String(m).padStart(2, '0')},100,101,99,100,300000,100,1,1\n`).join('') +
+    '2025-12-02 09:00,100,100,100,100,300000,100,1,1\n' +
+    '2025-12-02 09:01,100,101,99,100.5,300000,,,\n' +
+    '2025-12-02 09:02,99,99.5,98,98.5,300000,,,\n';
+  await d.upload('#marketFile', 'stock-test.csv', csv);
+  await until(async () => /2025-12-02/.test(await text('#coverage')), '台股測試 CSV 匯入');
+  await d.upload('#marketFile', 'stock-close-test.csv',
+    header + '2025-12-02 13:30,98,98,98,98,300000,,,\n');
+  await until(async () => /2025-12-02.*1／2/.test(await text('#coverage')), '分批匯入實際收盤撮合欄位');
+  await click('[data-page="practice"]');
+  await click('#draw');
+  assert.match(await text('#dataHint'), /使用者匯入 CSV/);
+  assert.match(await text('#orderRisk'), /名目成交額 200,000 TWD.*帳戶餘額 350,000 TWD/);
+  await click('#methodButtons button');
+  await set('#reason', '測試台股分張當沖與收盤競價。');
+  await click('#short');
+  await click('#next');
+  assert.match(await text('#orderState'), /持空單/);
+  await click('#next');
+  await click('#next');
+  assert.match(await text('#planHint'), /13:30 收盤集合競價/);
+  assert.equal(await text('#displayClock'), '13:30');
+  await click('#finish');
+  await click('[data-page="performance"]');
+  await set('#performanceMarket', 'stock');
+  assert.match(await text('#performanceAccounts'), /台股 TWD.*期末 353,418/);
+  assert.doesNotMatch(await text('#performanceAccounts'), /美元期貨|台幣期貨/);
+  assert.match(await text('#performanceTrades'), /2330 · 先賣後買.*2 張.*13:30:00.*展開分張/);
+  assert.match(await text('#performanceGroups'), /2 張／1 筆 · 樣本不足/);
+  const reportCsv = await d.download('#performanceExport');
+  assert.match(reportCsv, /淨報酬率（%）/);
+  if (d.screenshot) await d.screenshot('台股績效');
+  await click('[data-page="settings"]');
+  const json = await d.download('#jsonExport');
+  const csvBackup = await d.download('#csvExport');
+  const backup = E.readBackup(json, 'json');
+  assert.deepEqual(E.readBackup(csvBackup, 'csv'), backup);
+  const trade = backup.records.find(r => r.symbol === '2330' && r.type === 'trade');
+  assert.equal(trade.quantity, 2);
+  assert.equal(trade.net, 3418);
+  assert.equal(trade.tax, 300);
+  assert.equal(trade.fee, 282);
+  assert.equal(trade.closeData, 'auction');
+  assert.equal(trade.crossRevealed, false);
+  assert.equal(trade.riskBasis.version, E.stockRiskVersion);
+  assert.equal(backup.settings.capital.STOCK, 350000);
+  console.log('台股 DOM：真實 TPEx 6488 禁先賣與尾端提示、測試 CSV 分張收盤、三市場分帳與備份均通過。');
+}
+
+async function realStockTrade(d) {
+  const { click, set, text } = d;
+  const sample = marketData['2330'].at(-1);
+  const [opening, entry, exit] = sample.rows;
+  const capital = 3_000_000;
+  const costFloor = 10;
+  await set('#market', 'stock');
+  await set('#symbol', '2330');
+  await click('[data-page="settings"]');
+  await set('#capitalSTOCK', String(capital));
+  await click('#capitalForm button[type="submit"]');
+  await set('#atmUnit', 'points');
+  await set('#atmAuto', true);
+  await set('#costFloor', String(costFloor));
+  await set('#slippage', '0');
+  await set('#feeDiscount', '5');
+  await set('#minimumFee', '20');
+  await set('#stop0', '100');
+  await set('#target0', '100');
+  await click('#atmForm button[type="submit"]');
+  assert.match(await text('#notice'), /已儲存 ATM/);
+  await click('[data-page="practice"]');
+  await set('#layout', 'side');
+  await set('#periodA', '5');
+  await set('#periodB', '1');
+  assert.match(await text('#drawRemaining'), new RegExp(`剩餘 ${marketData['2330'].length - 1} 天`));
+  await click('#draw');
+  assert.match(await text('#dataHint'), /Yahoo Finance 2330\.TW/);
+  assert.equal(await text('#displayClock'), E.clock(opening[0] + 1));
+  if (opening[6] === 'volume-missing') assert.match(await text('#planHint'), /開盤第一根成交量未提供/);
+  assert.match(await text('#planHint'), /按來回成本設定的停損下限/);
+  assert.match(await text('#costPreview'), /來回成本.*停利淨損益.*停損淨賠.*打平勝率/);
+  assert.equal(await text('#costPreview + .order-actions #long'), '做多');
+  assert.doesNotMatch(await text('#costPreview'), /超過門檻/);
+  if (d.checkCostLayout) await d.checkCostLayout();
+  await click('[data-page="settings"]');
+  await set('#winRateWarning', '25');
+  await click('#preferences button[type="submit"]');
+  await click('[data-page="practice"]');
+  assert.match(await text('#costPreview'), /打平勝率 [\d.]+% 超過門檻 25%/);
+  await until(async () => /5K/.test(await text('#chartALabel')) && /1K/.test(await text('#chartBLabel')) &&
+    /收/.test(await text('#chartAPrice')), '台股雙圖');
+  if (d.screenshot) await d.screenshot('台股雙圖');
+  await click('#methodButtons button');
+  await set('#reason', '真實台積電內嵌行情，驗證次根開盤進出場。');
+  await click('#long');
+  assert.match(await text('#orderState'), /進場待成交/);
+  assert.match(await text('#notice'), /打平勝率 [\d.]+% 超過門檻 25%/);
+  await click('#next');
+  assert.match(await text('#orderState'), /持多單/);
+  await click('#flatten');
+  assert.match(await text('#orderState'), /平倉待成交/);
+  await click('#next');
+  assert.match(await text('#position'), /手動/);
+  await click('#finish');
+  assert.match(await text('#planHint'), /官方日收盤.*結束回合時分 K 收/);
+  const fee = [entry, exit].reduce((total, bar) => total + Math.max(20, Math.round(bar[1] * 1000 * .001425 * .5)), 0);
+  const tax = Math.floor(exit[1] * 1000 * .0015);
+  const gross = (exit[1] - entry[1]) * 1000;
+  const net = gross - fee - tax;
+  await click('[data-page="performance"]');
+  await set('#performanceMarket', 'stock');
+  assert.ok((await text('#performanceAccounts')).includes('期末 ' + (capital + net).toLocaleString('en-US')));
+  assert.match(await text('#performanceTrades'), /2330 · 做多.*手動.*展開分張/);
+  assert.match(await text('#performanceAccounts'), /首次抽到 1 筆（來自 1 個交易日）/);
+  const performanceCSV = await d.download('#performanceExport');
+  assert.match(performanceCSV, /成本下限倍數/);
+  assert.match(performanceCSV, /淨報酬率（%）/);
+  if (d.screenshot) await d.screenshot('真實台股績效');
+  await click('[data-page="settings"]');
+  const backup = E.readBackup(await d.download('#jsonExport'), 'json');
+  assert.deepEqual(E.readBackup(await d.download('#csvExport'), 'csv'), backup);
+  const [trade] = backup.records;
+  const [round] = backup.rounds;
+  assert.equal(backup.records.length, 1);
+  assert.deepEqual([trade.day, trade.entry, trade.legs[0].exit.price, trade.legs[0].exit.reason,
+    trade.gross, trade.fee, trade.tax, trade.net, trade.riskBasis.version, trade.warmupRevealed],
+  [sample.day, entry[1], exit[1], 'manual', gross, fee, tax, net, E.stockCostRiskVersion, false]);
+  assert.equal(backup.settings.winRateWarning, 25);
+  assert.equal(Date.parse(trade.entryAt), entry[0] * 60_000);
+  assert.equal(Date.parse(trade.legs[0].exit.at), exit[0] * 60_000);
+  const atEntryFee = Math.max(20, Math.round(entry[1] * 1000 * .001425 * .5));
+  const minimumRisk = (atEntryFee * 2 + Math.floor(entry[1] * 1000 * .0015)) * costFloor;
+  assert.ok(trade.risk >= minimumRisk);
+  assert.ok(trade.riskBasis.costFloorDistance * 1000 >= minimumRisk);
+  assert.ok(round.warmupSeen.length > 0);
+  const exposed = new Set([round.day, ...round.warmupSeen.map(item => item.day)]);
+  await click('[data-page="practice"]');
+  await set('#symbol', '2317');
+  const fresh = marketData['2317'].slice(1).filter(item => !exposed.has(item.day));
+  assert.match(await text('#drawRemaining'), new RegExp(`剩餘 ${fresh.length} 天`));
+  await click('#draw');
+  await click('#finish');
+  await click('[data-page="settings"]');
+  const next = E.readBackup(await d.download('#jsonExport'), 'json').rounds.at(-1);
+  assert.equal(next.day, fresh.at(-1).day);
+  assert.equal(next.warmupRevealed, false);
+  assert.deepEqual(d.errors, []);
+  console.log('真實台股交易 ' + JSON.stringify({ symbol: '2330', day: sample.day, source: sample.source,
+    entryTime: E.clock(entry[0]), entry: entry[1], exitTime: E.clock(exit[0]), exit: exit[1],
+    quantity: 1, gross, fee, tax, net, balance: capital + net, warmupDays: round.warmupSeen.map(item => item.day),
+    freshDaysIn2317: fresh.length, nextDay: next.day }));
+}
+
+async function domDriver(random = .999, source = htmlSource) {
+  const { JSDOM, VirtualConsole } = require(path.join(tmp, 'test-node/node_modules/jsdom'));
+  const errors = [];
+  const downloads = new Map();
+  const saved = new Map();
+  let dom;
+  let captured;
+  const load = async () => {
+    dom?.window.close();
+    const console = new VirtualConsole();
+    console.on('jsdomError', error => errors.push(error.message));
+    dom = new JSDOM(source, {
+      url: fileUrl, runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: console,
+      beforeParse(window) {
+        window.Math.random = () => random;
+        Object.defineProperty(window, 'localStorage', { value: {
+          getItem: k => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v),
+        } });
+        for (const [prop, value] of [['clientWidth', 460], ['clientHeight', 350]]) {
+          Object.defineProperty(window.HTMLElement.prototype, prop, { get: () => value });
+        }
+        window.HTMLCanvasElement.prototype.getContext = () => ({
+          setTransform() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {},
+          stroke() {}, fillText() {}, fillRect() {}, setLineDash() {},
+        });
+        window.ResizeObserver = class { observe() {} };
+        window.TextDecoder = TextDecoder;
+        window.Blob = Blob;
+        window.URL.createObjectURL = blob => {
+          const link = 'blob:' + downloads.size;
+          downloads.set(link, blob);
+          return link;
+        };
+        window.URL.revokeObjectURL = () => {};
+        window.HTMLAnchorElement.prototype.click = function () { captured = downloads.get(this.href); };
+      },
+    });
+    await sleep(40);
+  };
+  await load();
+  const q = s => {
+    const el = dom.window.document.querySelector(s);
+    assert.ok(el, '找不到 ' + s);
+    return el;
+  };
+  return {
+    errors, click: s => q(s).click(), text: s => q(s).textContent, hidden: s => q(s).hidden,
+    disabled: s => q(s).disabled,
+    key: (s, key) => q(s).dispatchEvent(new dom.window.KeyboardEvent('keydown', { key, bubbles: true })),
+    attribute: (s, name) => q(s).getAttribute(name),
+    set: (s, value) => {
+      const el = q(s);
+      el.focus();
+      if (typeof value === 'boolean') el.checked = value;
+      else el.value = value;
+      el.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    },
+    download: async s => {
+      captured = null;
+      q(s).click();
+      assert.ok(captured, '未觸發備份下載');
+      return captured.text();
+    },
+    upload: (s, name, value) => {
+      const bytes = new TextEncoder().encode(value);
+      const file = { name, size: bytes.length, arrayBuffer: async () => bytes.buffer };
+      Object.defineProperty(q(s), 'files', { configurable: true, value: [file] });
+      q(s).dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    },
+    peerWrite: () => {
+      const raw = JSON.parse(saved.get(E.storageKey));
+      raw.writer = 'test-peer';
+      const newValue = JSON.stringify(raw);
+      saved.set(E.storageKey, newValue);
+      dom.window.dispatchEvent(new dom.window.StorageEvent('storage', { key: E.storageKey, newValue }));
+    },
+    reload: load, close: () => dom?.window.close(),
+  };
+}
+
+async function isolatedDataWorkflow() {
+  const real = marketData['2330'].at(-1);
+  const openCheck = { ...real.openCheck, status: 'mismatch', officialOpen: real.rows[0][1] + 5 };
+  const source = htmlSource.replace(/(<script id="market-data" type="application\/json">)[^<]*(<\/script>)/,
+    (_, start, end) => start + JSON.stringify({ '2330': [{ ...real, openCheck }] }) + end);
+  const d = await domDriver(.999, source);
+  try {
+    await d.set('#market', 'stock');
+    await d.set('#symbol', '2330');
+    assert.match(await d.text('#drawRemaining'), /剩餘 0 天/);
+    await d.click('#draw');
+    assert.match(await d.text('#planHint'), /開盤價與官方不符（來源 2135.00 元，官方 2140.00 元）/);
+    assert.match(await d.text('#planHint'), /歷史樣本不足/);
+    await d.click('[data-page="settings"]');
+    const row = `#coverage tr:nth-child(${Object.keys(E.products).indexOf('2330') + 1})`;
+    assert.equal(await d.text(row + ' td:first-child'), '2330');
+    assert.equal(await d.text(row + ' td:nth-last-child(2)'), '1');
+    assert.deepEqual(d.errors, []);
+    console.log('DOM 開盤差異：練習提示與涵蓋計數一致，零歷史日期僅供一般抽取。');
+    await d.click('[data-page="practice"]');
+    await d.click('#finish');
+    await d.set('#market', 'futures');
+    await txTrialWorkflow(d);
+  } finally { await d.close(); }
+}
+
+async function txLimitWorkflow() {
+  const payload = fs.readFileSync(html, 'utf8').match(
+    /<script id="market-data" type="application\/json">([^]*?)<\/script>/,
+  )[1];
+  const tx = JSON.parse(payload).TX;
+  for (const entryBlocked of [true, false]) {
+    const settings = { ...E.defaults(), start: entryBlocked ? 'fixed' : 'day', fixed: '12:00' };
+    const candidates = tx.filter(session => {
+      const index = E.startingIndex(session, settings);
+      return index >= 0 && E.practicePlan(E.defaultATM('TX'), E.products.TX, tx, session, index, 'TX').sampleDays > 0;
+    });
+    const selected = candidates.findIndex(session => session.day === '2026-11-24');
+    assert.ok(selected >= 0, '缺少真實 TX 日限案例');
+    const session = candidates[selected];
+    assert.equal(session.limits.up, 40324);
+    assert.equal(session.limits.settlement, 36659);
+    const d = await domDriver((selected + .5) / candidates.length);
+    try {
+      await d.set('#symbol', 'TX');
+      await d.set('#start', settings.start);
+      if (entryBlocked) await d.set('#fixed', settings.fixed);
+      await d.click('[data-page="settings"]');
+      await d.set('#capitalTWD', '500000');
+      await d.click('#capitalForm button[type="submit"]');
+      await d.set('#atmUnit', 'points');
+      await d.set('#atmAuto', false);
+      await d.set('#stop0', '1000');
+      await d.set('#target0', '1000');
+      await d.click('#atmForm button[type="submit"]');
+      await d.click('[data-page="practice"]');
+      await d.click('#draw');
+      await d.click('#methodButtons button');
+      await d.set('#reason', '驗算 2026 年真實 TX 日盤漲停。');
+      await d.click(entryBlocked ? '#long' : '#short');
+      await d.click('#next');
+      if (entryBlocked) {
+        assert.match(await d.text('#notice'), /漲跌停未成交/);
+        await d.reload();
+      } else {
+        assert.match(await d.text('#orderState'), /持空單/);
+        const start = E.startingIndex(session, settings);
+        for (let index = start + 2; index < session.rows.length; index++) await d.click('#next');
+        assert.match(await d.text('#position'), /鎖死估值/);
+      }
+      await d.click('#finish');
+      await d.click('[data-page="review"]');
+      if (entryBlocked) assert.match(await d.text('#roundRecords'), /漲跌停未成交 1 筆/);
+      await d.click('[data-page="settings"]');
+      const backup = E.readBackup(await d.download('#jsonExport'), 'json');
+      assert.equal(backup.rounds[0].day, '2026-11-24');
+      if (entryBlocked) {
+        assert.equal(backup.rounds[0].trades, 0);
+        assert.equal(backup.rounds[0].cancelledEntries[0].outcome, '漲跌停未成交');
+        assert.equal(backup.records.length, 0);
+        console.log('真實 TX 11/24：漲停 40,324，進場委託未成交，重開後仍可查。');
+      } else {
+        const [trade] = backup.records;
+        assert.equal(trade.entry, 40028);
+        assert.equal(trade.legs[0].exit, null);
+        assert.equal(trade.mark.net, -59521);
+        assert.equal(trade.excursions.mae.money, 59200);
+        const account = build(backup.records, backup.settings.capital).accounts.TWD;
+        assert.equal(account.balance, 440479);
+        assert.deepEqual(account.curve.map(point => [point.balance, point.estimated]), [[500000, false], [440479, true]]);
+        await d.click('[data-page="performance"]');
+        assert.match(await d.text('#performanceAccounts'), /含鎖死估值 1 筆.*期末 440,479/);
+        assert.match(await d.text('#performanceTrades'), /鎖死未平倉（估值）.*440,479/);
+        assert.match(await d.download('#performanceExport'), /鎖死未平倉（估值）.*-59521/);
+        console.log('真實 TX 11/24：空單 40,028，估值 40,324，含費稅淨損 -59,521 TWD，期末 440,479 TWD。');
+      }
+      assert.deepEqual(d.errors, []);
+    } finally {
+      d.close();
+    }
+  }
+}
+
+async function browserDriver() {
+  const { chromium } = require(process.env.PLAYWRIGHT_MODULE ||
+    '/Applications/ChatGPT.app/Contents/Resources/cua_node/lib/node_modules/playwright');
+  const bundled = path.join(tmp, 'headless/chrome-headless-shell-mac-arm64/chrome-headless-shell');
+  const binaries = [
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+    bundled,
+  ].filter(bin => fs.existsSync(bin));
+  let context;
+  for (const executablePath of binaries) {
+    try {
+      context = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(tmp, 'workflow-browser-')), {
+        executablePath, chromiumSandbox: true, headless: true, timeout: 8000, offline: true,
+        acceptDownloads: true, downloadsPath: tmp, viewport: { width: 1440, height: 900 },
+        env: { PATH: process.env.PATH, TMPDIR: tmp, TZ: 'Asia/Taipei' },
+        args: ['--disable-crash-reporter', '--disable-breakpad', '--disable-component-update',
+          '--disable-background-networking', '--use-mock-keychain'],
+      });
+      console.log('已啟動', path.basename(executablePath));
+      break;
+    } catch (error) {
+      const summary = String(error.message).split('\n').filter(line => /SIG|process did exit|EPERM|Timeout/.test(line));
+      console.log(path.basename(executablePath) + '：' + (summary.join(' ') || error.message.split('\n')[0]));
+    }
+  }
+  if (!context) return null;
+  const page = context.pages()[0] || await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('request', request => { if (/^https?:/.test(request.url())) errors.push('外部請求 ' + request.url()); });
+  await page.addInitScript(() => { Math.random = () => .999; });
+  await page.goto(fileUrl);
+  const q = s => page.locator(s).first();
+  return {
+    errors, click: s => q(s).click({ timeout: 3000 }), text: s => q(s).textContent(),
+    key: (s, key) => q(s).press(key),
+    attribute: (s, name) => q(s).getAttribute(name), hidden: s => q(s).isHidden(), disabled: s => q(s).isDisabled(),
+    set: async (s, value) => {
+      const locator = q(s);
+      if (typeof value === 'boolean') await locator.setChecked(value);
+      else if (await locator.evaluate(el => el.tagName === 'SELECT')) await locator.selectOption(value);
+      else await locator.fill(value);
+    },
+    upload: (s, name, value) => q(s).setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(value) }),
+    download: async s => {
+      const [file] = await Promise.all([page.waitForEvent('download', { timeout: 3000 }), q(s).click()]);
+      const parts = [];
+      for await (const bytes of await file.createReadStream()) parts.push(bytes);
+      return Buffer.concat(parts).toString('utf8');
+    },
+    screenshot: (name = '雙圖練習畫面') => page.screenshot({ path: path.join(tmp, `階段3_第二輪_${name}.png`) }),
+    checkCostLayout: async () => {
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        assert.ok(await page.evaluate(() => {
+          const preview = document.querySelector('#costPreview');
+          const panel = preview.closest('aside');
+          const buy = document.querySelector('#long');
+          return preview.scrollWidth <= preview.clientWidth && panel.scrollWidth <= panel.clientWidth &&
+            preview.getBoundingClientRect().bottom <= buy.getBoundingClientRect().top;
+        }), `成本預覽超出下單面板或按鈕上方版面（${width}px）`);
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+    },
+    peerWrite: () => page.evaluate(key => {
+      const raw = JSON.parse(localStorage.getItem(key));
+      raw.writer = 'test-peer';
+      const newValue = JSON.stringify(raw);
+      localStorage.setItem(key, newValue);
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue }));
+    }, E.storageKey),
+    reload: () => page.reload(), close: () => context.close(),
+    mobile: async () => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    },
+  };
+}
+
+(async () => {
+  const browser = process.argv.includes('--browser');
+  const open = browser ? browserDriver : domDriver;
+  for (const scenario of [realStockTrade, workflow]) {
+    const driver = await open();
+    if (!driver) { process.exitCode = 2; return; }
+    try { await scenario(driver); }
+    finally { await driver.close(); }
+  }
+  if (browser) console.log('無頭瀏覽器：完整練習、備份、CSV、重新開啟與手機寬度通過。');
+  else {
+    await txLimitWorkflow();
+    await isolatedDataWorkflow();
+    console.log('DOM 整合測試：設定、雙圖、練習、績效、鎖死估值、備份、CSV 與重新開啟通過。');
+  }
+})().catch(error => { console.error(error.stack); process.exitCode = 1; });

@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>手單練習室</title>
+<style>/* STYLE */</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="mark" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div><h1>手單練習室</h1><span>歷史行情回放</span></div>
+  </div>
+  <div class="goal"><progress id="progress" max="100" value="0" aria-label="目前商品出手進度"></progress><strong id="progressText">出手 0／100 · 觀望 0</strong></div>
+  <span class="disclaimer">非投顧、僅供參考</span>
+</header>
+<main>
+  <nav class="tabs" aria-label="主選單">
+    <button type="button" data-page="practice" aria-current="page">練習</button>
+    <button type="button" data-page="performance">績效報表</button>
+    <button type="button" data-page="review">一致性檢視</button>
+    <button type="button" data-page="settings">設定與資料</button>
+  </nav>
+  <p id="notice" class="notice" role="status" hidden></p>
+
+  <section id="practice" aria-label="練習">
+    <div class="toolbar panel">
+      <div class="selects">
+        <label>市場<select id="market"><option value="futures">期貨</option><option value="stock">台股</option></select></label>
+        <label>商品<select id="symbol"></select></label>
+        <label>起始時間<select id="start" aria-controls="fixed">
+          <option value="us">美股開盤 · 09:30 ET</option>
+          <option value="fixed">固定台北時間</option>
+          <option value="day">台指期日盤 · 08:45</option>
+          <option value="stock">台股開盤 · 09:00</option>
+        </select></label>
+        <label id="fixedWrap" hidden>台北時間<input id="fixed" type="time" value="21:30"></label>
+        <button type="button" class="primary draw" id="draw">隨機抽一天</button>
+        <span class="muted" id="drawRemaining"></span>
+      </div>
+      <div class="selects layout-tools">
+        <label>版面<select id="layout"><option value="side">左右雙圖</option><option value="stack">上下雙圖</option><option value="single">單圖</option></select></label>
+        <label>主圖<select id="periodA"></select></label>
+        <label id="periodBWrap">副圖<select id="periodB"></select></label>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <div class="market panel">
+        <div class="market-head">
+          <div><div class="ticker"><strong id="ticker">NQ</strong><span id="productName"></span></div><p class="spec" id="contractSpec"></p></div>
+          <div class="clock"><span id="runStatus" class="status-tag">尚未抽取</span><strong id="displayClock">--:--</strong><small id="exchangeTime">台北時間</small></div>
+        </div>
+        <div id="charts" class="charts" data-layout="side">
+          <section class="chart-tile" id="chartABox" aria-label="主圖">
+            <header class="chart-heading"><strong id="chartALabel">主圖 · 5K</strong><span id="chartAPrice"></span></header>
+            <div class="legend" id="legendA"></div>
+            <canvas id="chartA" role="img" tabindex="0" aria-label="主圖 K 線"></canvas>
+          </section>
+          <section class="chart-tile" id="chartBBox" aria-label="副圖">
+            <header class="chart-heading"><strong id="chartBLabel">副圖 · 1K</strong><span id="chartBPrice"></span></header>
+            <div class="legend" id="legendB"></div>
+            <canvas id="chartB" role="img" tabindex="0" aria-label="副圖 K 線"></canvas>
+          </section>
+        </div>
+        <div class="transport">
+          <div class="transport-buttons">
+            <button type="button" id="play"><span aria-hidden="true">▶</span> 播放</button>
+            <button type="button" id="pause"><span aria-hidden="true">Ⅱ</span> 暫停</button>
+            <button type="button" id="next">下一根 <span aria-hidden="true">›</span></button>
+          </div>
+          <label>根／秒<select id="speed"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="10">10</option><option value="30">30</option></select></label>
+          <button type="button" id="finish" class="quiet">結束本回合</button>
+        </div>
+      </div>
+      <aside class="panel order" aria-label="練習下單">
+        <div class="order-head"><h2>出手紀錄</h2><span id="orderState" class="status-tag">空手</span></div>
+        <div class="order-plan"><span id="atmShort">ATM</span><button type="button" class="quiet" data-page="settings">編輯 ATM</button></div>
+        <fieldset class="order-fields">
+          <legend>進場方式</legend>
+          <div class="method-buttons" id="methodButtons"></div>
+        </fieldset>
+        <label for="reason" class="reason-label">當下的理由</label>
+        <textarea id="reason" rows="3" maxlength="500" placeholder="寫下觸發條件、趨勢或觀望理由"></textarea>
+        <div id="costPreview"></div>
+        <div class="order-actions">
+          <button type="button" id="long" class="buy">做多</button>
+          <button type="button" id="short" class="sell">做空</button>
+          <button type="button" id="observe">記錄觀望</button>
+          <button type="button" id="flatten" hidden>手動平倉</button>
+        </div>
+        <div id="position"></div>
+        <p class="muted" id="planHint"></p>
+        <p class="muted" id="orderRisk"></p>
+        <p class="rule">市價單等下一根開盤。海外同根順序不明時並列兩種假設。</p>
+      </aside>
+    </div>
+    <div class="practice-foot"><span id="dataHint"></span><button class="quiet" type="button" data-page="settings">查看行情涵蓋與缺漏</button></div>
+  </section>
+
+  <section id="settings" aria-label="設定與資料" hidden>
+    <div class="settings-grid">
+      <form id="preferences" class="panel settings-card">
+        <h2>顯示與進場方式</h2>
+        <label>漲跌配色<select id="colors"><option value="green">漲綠跌紅</option><option value="red">漲紅跌綠</option></select></label>
+        <label class="check"><input type="checkbox" id="exchangeClock">加顯交易所時間（台北時間維持主要顯示）</label>
+        <label for="methods">自訂進場方式（每行一種，最多 12 種）</label><textarea id="methods" rows="4" maxlength="312" required></textarea>
+        <label>打平勝率警告門檻（%）<input type="number" id="winRateWarning" min="0" max="100" step="any" value="50" required></label>
+        <h3>技術指標</h3>
+        <div id="indicatorFields"></div>
+        <button type="submit">儲存顯示與進場方式</button>
+      </form>
+      <form id="atmForm" class="panel settings-card">
+        <h2>ATM 停損停利</h2>
+        <p id="atmProduct" class="muted"></p>
+        <label><span id="atmUnitLabel">每口計算單位</span><select id="atmUnit"><option value="points">點數</option><option value="money">金額</option></select></label>
+        <label class="check"><input type="checkbox" id="autoBE"><span id="autoBELabel">第 1 口停利後，其餘口移到保本</span></label>
+        <label class="check"><input type="checkbox" id="atmAuto">按同時刻歷史及近期 1 分 K 振幅自動設定停損停利</label>
+        <label>自動停損的來回成本下限（倍，0 關閉）<input type="number" id="costFloor" min="0" max="20" step="0.1" value="0" required></label>
+        <p class="muted">自動模式保留分批停損比例，停利取對應停損的 2 倍。手動模式可另填停利。</p>
+        <label>市價滑價（跳）<input type="number" id="slippage" min="0" max="100" step="1" required></label>
+        <label id="feeFutures">單邊每口手續費（商品原幣）<input type="number" id="fee" min="0" max="100000" step="0.01" required></label>
+        <label id="feeStock" hidden>台股手續費折數（預設 10 折）<input type="number" id="feeDiscount" min="0" max="10" step="0.1" value="10" required></label>
+        <label id="minimumFeeStock" hidden>台股每筆委託最低手續費（元）<input type="number" id="minimumFee" min="0" max="100000" step="1" value="0" required></label>
+        <label id="marginFutures">每口保證金（商品原幣，可留空）<input type="number" id="marginPerContract" min="0" max="100000000000" step="0.01"></label>
+        <label class="check"><input type="checkbox" id="profitTouch">停利碰價即成交</label>
+        <div id="legFields"></div>
+        <div class="row"><button type="button" id="addLeg">新增一口</button><button type="submit" class="primary">儲存 ATM</button></div>
+        <p class="muted">停損距離向下取整個跳動，停利距離向上取整個跳動。已進場的委託沿用進場當時的設定。</p>
+      </form>
+      <form id="capitalForm" class="panel settings-card wide">
+        <h2>期初本金</h2>
+        <div class="row">
+          <label>台幣期貨帳戶（TWD）<input type="number" id="capitalTWD" min="0" max="100000000000" step="0.01" required></label>
+          <label>美元期貨帳戶（USD）<input type="number" id="capitalUSD" min="0" max="100000000000" step="0.01" required></label>
+          <label>台股帳戶（TWD）<input type="number" id="capitalSTOCK" min="0" max="100000000000" step="0.01" required></label>
+          <button type="submit">儲存期初本金</button>
+        </div>
+        <p class="muted">調整本金會依原有交易重算該幣別的餘額和報酬率。保留 0 時可看損益，報酬率顯示為「—」。</p>
+      </form>
+      <section class="panel settings-card wide">
+        <h2>行情資料</h2>
+        <div class="overflow"><table class="coverage">
+          <thead><tr><th>商品</th><th>來源</th><th>交易日範圍</th><th>交易日</th><th>分 K</th><th>開盤缺分鐘</th><th>盤中缺分鐘</th><th>開盤量未提供</th><th>開盤價不符（天）</th><th>缺 13:30 競價（天）</th></tr></thead>
+          <tbody id="coverage"></tbody>
+        </table></div>
+        <p class="muted">台股盤中缺漏扣除 13:25–13:29 集合競價等候。期貨盤中缺漏按首尾行情之間計，含休市與來源缺值。</p>
+        <div class="row"><label>CSV 商品<select id="csvSymbol"></select></label><button type="button" id="marketImport">匯入 1 分 K CSV</button></div>
+        <input type="file" id="marketFile" accept=".csv,text/csv" hidden>
+        <p class="muted"><code>timestamp,open,high,low,close,volume</code>。時間用 ISO 8601 整分鐘，省略時區視為台北時間。CSV 由你確認來源，畫面會另外標示。</p>
+        <p class="muted">台股成交量以股為單位。模擬當沖要填經核對的 <code>reference_price,day_trade</code>，先賣後買需另填 <code>short_allowed</code>（資格用 1／0）。13:30 僅匯入確有成交的單價撮合列。</p>
+      </section>
+      <section class="panel settings-card wide">
+        <h2>練習備份</h2>
+        <p class="muted">紀錄留在目前瀏覽器與檔案路徑。換電腦、改檔名或清除資料前請先匯出。備份含設定和已完成紀錄。</p>
+        <div class="row"><button type="button" id="jsonExport">匯出 JSON</button><button type="button" id="csvExport">匯出 CSV</button><button type="button" id="backupImport">匯入紀錄與設定</button></div>
+        <input type="file" id="backupFile" accept=".json,.csv,application/json,text/csv" hidden>
+      </section>
+    </div>
+  </section>
+
+  <section id="performance" aria-label="績效報表" hidden>
+    <div class="panel review-top">
+      <h2>績效報表</h2>
+      <div class="row">
+        <label>市場<select id="performanceMarket"><option value="">全部市場</option><option value="futures">期貨</option><option value="stock">台股</option></select></label>
+        <label>幣別<select id="performanceCurrency"><option value="">全部幣別</option><option value="TWD">TWD</option><option value="USD">USD</option></select></label>
+        <label>商品<select id="performanceSymbol"><option value="">全部商品</option></select></label>
+        <label>進場方式<select id="performanceMethod"><option value="">全部方式</option></select></label>
+        <button type="button" id="performanceExport">匯出績效 CSV</button>
+      </div>
+    </div>
+    <div id="performanceAccounts" class="performance-accounts"></div>
+    <section class="panel review-detail">
+      <h3>期望值按商品與進場方式</h3>
+      <p id="performanceVersionLabel" class="muted"></p>
+      <p class="muted">期望值＝勝率 × 平均獲利 − 敗率 × 平均虧損。平手計入勝率與兩平勝率的總樣本。每筆的損益點數為各口加總，每口依個別成交計算。淨 R 以初始停損金額為基準。</p>
+      <div class="overflow"><table class="report-table">
+        <thead><tr><th>商品／方式</th><th>口徑</th><th>樣本數</th><th>勝／敗／平</th><th>勝率</th><th>平均獲利</th><th>平均虧損</th><th>盈虧比</th><th>兩平勝率（含平手）</th><th>期望值</th><th>總損益</th></tr></thead>
+        <tbody id="performanceGroups"></tbody>
+      </table></div>
+    </section>
+    <section class="panel review-detail">
+      <h3>整筆毛損益極值與回吐</h3>
+      <p class="muted">整筆 MAE、MFE 看已實現與未實現毛損益的合計。每口等效價格點依原始口數換算。出場截在含滑價的模擬成交價，臺指期有逐筆時按成交順序及秒數，只有 1 分 K 時依模擬路徑估計。鎖死部位計至估值。回吐為 MFE 減最後的帶符號毛損益，另列毛損益為正的操作。舊版極值留在明細供回查。</p>
+      <div class="overflow"><table class="report-table">
+        <thead><tr><th>商品／方式</th><th>口徑</th><th>樣本</th><th>平均 MAE</th><th>最大 MAE</th><th>平均 MFE</th><th>最大 MFE</th><th>平均回吐</th><th>獲利單平均回吐</th></tr></thead>
+        <tbody id="performanceExcursions"></tbody>
+      </table></div>
+    </section>
+    <section class="panel review-detail">
+      <h3>逐筆績效</h3>
+      <p class="muted">餘額依該幣別正式交易的練習結束順序計算，包含日限鎖死估值。試用紀錄保留在這裡供回查。</p>
+      <div class="overflow"><table class="report-table">
+        <thead><tr><th>商品／方向</th><th>方式與理由</th><th>數量</th><th>進場</th><th>出場／原因</th><th>毛／淨價差或點數</th><th>毛／淨金額（台股另列比例）</th><th>操作後餘額</th><th>MAE／MFE 與分筆</th></tr></thead>
+        <tbody id="performanceTrades"></tbody>
+      </table></div>
+    </section>
+  </section>
+
+  <section id="review" aria-label="一致性檢視" hidden>
+    <div class="panel review-top">
+      <div><h2>一致性檢視</h2><p id="sample" class="muted"></p></div>
+      <div class="row"><label>商品<select id="reviewSymbol"><option value="">全部商品</option></select></label><button type="button" id="quickExport">匯出紀錄 CSV</button></div>
+    </div>
+    <div id="reviewCards" class="review-grid"></div>
+    <details class="panel review-detail" open><summary>期望值與成交成本</summary><div id="pnl"></div></details>
+    <details class="panel review-detail"><summary>回合紀錄與重複抽樣</summary><div class="overflow"><table>
+      <thead><tr><th>抽中日期</th><th>商品／時段</th><th>第幾次抽到</th><th>播放根數</th><th>出手</th><th>結束方式</th></tr></thead>
+      <tbody id="roundRecords"></tbody>
+    </table></div></details>
+    <section class="panel review-detail"><h3>練習明細</h3><div class="overflow"><table>
+      <thead><tr><th>交易日</th><th>商品／時間</th><th>決策</th><th>方式／理由</th><th>每口出場</th><th>淨 R</th></tr></thead>
+      <tbody id="records"></tbody>
+    </table></div></section>
+  </section>
+</main>
+<script id="market-data" type="application/json">/* MARKET */</script>
+<script id="stock-catalog" type="application/json">/* STOCKS */</script>
+<script>/* ENGINE */</script>
+<script>/* EXECUTION */</script>
+<script>/* PERFORMANCE */</script>
+<script>/* APP */</script>
+</body>
+</html>

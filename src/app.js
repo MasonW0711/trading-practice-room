@@ -1,0 +1,1793 @@
+(() => {
+  'use strict';
+  const E = Engine;
+  const $ = id => document.getElementById(id);
+  const embedded = JSON.parse($('market-data').textContent);
+  const stockCatalog = JSON.parse($('stock-catalog').textContent);
+  E.registerStocks(stockCatalog);
+  const csvKey = 'manual-futures-practice.csv.v1';
+  const count = new Intl.NumberFormat('zh-TW');
+  const num = n => count.format(n);
+  const shortMoney = n => new Intl.NumberFormat('zh-TW', {
+    maximumFractionDigits: 2, minimumFractionDigits: 0,
+  }).format(Math.round(n * 100) / 100);
+  const action = r => r.type === 'observe' ? '觀望' : r.direction > 0 ? '做多' :
+    E.isStock(r.symbol) ? '先賣後買' : '做空';
+  const uid = () => Array.from(crypto.getRandomValues(new Uint32Array(4)),
+    n => n.toString(16).padStart(8, '0')).join('');
+
+  const writer = uid();
+  let state = { settings: E.defaults(), records: [], rounds: [], active: null };
+  let custom = {};
+  let storage;
+  let persistenceIssue = '';
+  try {
+    storage = window.localStorage;
+    state = E.loadState(storage);
+    custom = JSON.parse(storage.getItem(csvKey) || '{}');
+  } catch {
+    persistenceIssue = '瀏覽器目前無法讀取本機儲存。請匯出本次紀錄，避免關頁後遺失。';
+    storage = null;
+  }
+  let readOnly = false;
+  let lastWriter = state.writer ?? null;
+
+  let page = 'practice';
+  let method = '';
+  let timer = null;
+  let raf = 0;
+  let coverage = [];
+  const hovered = {};
+  const chartOffsets = { A: 0, B: 0 };
+  let warmup = [];
+  let warmKey;
+  const chartCache = new Map();
+  const performanceVersions = {};
+  const settings = () => state.settings;
+  const active = () => state.active;
+  const available = symbol => [...(embedded[symbol] || []), ...(custom[symbol] || [])];
+  const session = () => active() && available(active().symbol).find(s => s.id === active().key);
+  const running = () => Boolean(session() && !active().ended);
+  const latest = () => session()?.rows[active().index];
+  const atFinalBar = () => {
+    const current = session();
+    return Boolean(current && active().index + 1 >= current.rows.length);
+  };
+  const currentSymbol = () => active()?.symbol || settings().symbol;
+  const currentProduct = () => E.productFor(currentSymbol(), session()?.day);
+  const barTime = row => row[0] + (row[6] === 'auction' ? 0 : 1);
+  const price = (value, product = currentProduct()) => Number(value).toFixed(product.decimals);
+  const round = () => state.rounds.find(item => item.id === active()?.id);
+  const isNew = position => Boolean(position?.alternate);
+  const cap = 0.1;
+
+  function chartHistory() {
+    const current = session();
+    if (current !== warmKey) {
+      warmKey = current;
+      chartCache.clear();
+      chartOffsets.A = chartOffsets.B = 0;
+      warmup = current ? E.precedingSessions(available(currentSymbol()), current, currentSymbol()) : [];
+    }
+    return warmup;
+  }
+
+  function preparedPlan() {
+    const symbol = currentSymbol();
+    const product = currentProduct();
+    const source = session();
+    const quote = latest()[4];
+    const rules = E.executionRules(settings(), symbol);
+    const basis = E.practicePlan(settings().atm, product, available(symbol), source, active().index, symbol);
+    if (atFinalBar()) return basis;
+    const estimate = plan => [1, -1].filter(side => !stockOrderIssue(source, side)).map(direction => {
+      const value = Execution.estimateOrder(symbol, product, direction, quote, plan, rules, source.limits);
+      return { direction, ...value };
+    });
+    const initial = estimate(basis.plan);
+    const adjusted = E.applyCostFloor(basis.plan, product, initial.filter(item =>
+      Number.isFinite(item.entryPrice) && Number.isFinite(item.roundTripCost)));
+    return { ...basis, ...adjusted, basePlan: basis.plan,
+      costs: adjusted.plan === basis.plan ? initial : estimate(adjusted.plan) };
+  }
+
+  function node(tag, text, cls) {
+    const el = document.createElement(tag);
+    if (text !== undefined) el.textContent = text;
+    if (cls) el.className = cls;
+    return el;
+  }
+
+  function notice(text = '', bad = false) {
+    if (readOnly) {
+      text = '另一個分頁正在寫入，本分頁已改為唯讀。可檢視與匯出紀錄。';
+      bad = true;
+    }
+    $('notice').textContent = [text, persistenceIssue].filter(Boolean).join(' ');
+    $('notice').classList.toggle('bad', bad || Boolean(persistenceIssue));
+    $('notice').hidden = !$('notice').textContent;
+  }
+
+  function save() {
+    if (!storage || readOnly) return;
+    try {
+      const incoming = E.loadState(storage);
+      if (incoming.writer && incoming.writer !== writer && incoming.writer !== lastWriter) {
+        peerWrote(incoming);
+        return;
+      }
+      state.writer = writer;
+      E.saveState(storage, state, incoming);
+      lastWriter = writer;
+      if (persistenceIssue && !persistenceIssue.includes('行情')) persistenceIssue = '';
+    } catch {
+      persistenceIssue = '瀏覽器儲存失敗或容量已滿。請先匯出紀錄與設定。';
+      notice();
+    }
+  }
+
+  function peerWrote(incoming) {
+    if (incoming.writer === writer) return;
+    readOnly = true;
+    state.records = E.mergeLedger(state.records, incoming.records);
+    state.rounds = E.mergeLedger(state.rounds, incoming.rounds);
+    stop();
+    syncToolbar();
+    if (page === 'settings') syncForms();
+    if (page === 'review') renderReview();
+    if (page === 'performance') renderPerformance();
+    renderPractice();
+    progress();
+    notice();
+  }
+
+  function updateCoverage() {
+    coverage = [];
+    for (const symbol of Object.keys(E.products)) {
+      const batch = embedded[symbol] || [];
+      coverage.push({ symbol, source: batch[0]?.source || '無真實資料', stats: E.range(batch) });
+      if (custom[symbol]?.length) coverage.push({ symbol, source: '使用者匯入 CSV',
+        stats: E.range(custom[symbol]) });
+    }
+  }
+
+  function tableRow(values) {
+    const tr = node('tr');
+    for (const value of values) tr.append(node('td', value));
+    return tr;
+  }
+
+  function renderCoverage() {
+    $('coverage').replaceChildren(...coverage.map(({ symbol, source, stats: q }) => tableRow([
+      symbol, source, !q.days ? '—' : running() ? '練習中隱藏' : `${q.first} ～ ${q.last}`,
+      num(q.days), num(q.bars), num(q.missingOpen), num(q.missingIntraday),
+      E.isStock(symbol) ? num(q.openingVolumeMissing) : '—',
+      E.isStock(symbol) ? num(q.openingMismatchDays) : '—',
+      E.isStock(symbol) ? `${q.missingAuctions}／${q.days}` : '—',
+    ])));
+  }
+
+  function progress() {
+    const symbol = currentSymbol();
+    const rows = state.records.filter(record => record.symbol === symbol && E.isFormal(record));
+    const trades = rows.filter(record => record.type === 'trade');
+    const observations = rows.length - trades.length;
+    const open = running() && active().position?.record;
+    if (E.isFormal(open)) trades.push(open);
+    const version = E.preferredRiskVersion(trades);
+    const used = trades.filter(record => E.recordRiskVersion(record) === version).length;
+    $('progress').value = Math.min(100, used);
+    $('progressText').textContent = `${symbol} 出手 ${num(used)}／100 · 觀望 ${num(observations)}` +
+      (trades.length > used ? ` · 另有 ${num(trades.length - used)} 筆其他規則紀錄未計入` : '');
+  }
+
+  function show(nextPage) {
+    if (nextPage !== 'practice') stop();
+    page = nextPage;
+    for (const name of ['practice', 'review', 'performance', 'settings']) $(name).hidden = name !== page;
+    document.querySelectorAll('.tabs button').forEach(button => {
+      if (button.dataset.page === page) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    });
+    if (page === 'settings') {
+      syncForms();
+      renderCoverage();
+    }
+    if (page === 'review') renderReview();
+    if (page === 'performance') renderPerformance();
+    if (page === 'practice') renderPractice();
+  }
+
+  function syncToolbar() {
+    const s = settings();
+    const market = E.marketOf(s.symbol);
+    $('market').value = market;
+    if ($('symbol').dataset.market !== market) {
+      $('symbol').dataset.market = market;
+      $('symbol').replaceChildren(...Object.entries(E.products).filter(([symbol]) => E.marketOf(symbol) === market)
+        .map(([symbol, spec]) => new Option(`${symbol} · ${spec.label}`, symbol)));
+    }
+    for (const id of ['symbol', 'start', 'fixed', 'layout', 'periodA', 'periodB', 'speed']) $(id).value = s[id];
+    $('start').querySelector('[value="day"]').hidden = s.symbol !== 'TX';
+    $('start').querySelector('[value="stock"]').hidden = market !== 'stock';
+    $('start').querySelector('[value="us"]').hidden = market === 'stock';
+    $('fixedWrap').hidden = s.start !== 'fixed';
+    $('periodBWrap').hidden = s.layout === 'single';
+    $('symbol').disabled = readOnly || running();
+    $('market').disabled = readOnly || running();
+    $('start').disabled = readOnly || running();
+    $('fixed').disabled = readOnly || running();
+    refreshRemaining();
+    for (const id of ['layout', 'periodA', 'periodB', 'speed']) $(id).disabled = readOnly;
+    $('charts').dataset.layout = s.layout;
+    $('chartBBox').hidden = s.layout === 'single';
+  }
+
+  function methods() {
+    if (!settings().methods.includes(method)) method = '';
+    $('methodButtons').replaceChildren(...settings().methods.map(label => {
+      const button = node('button', label);
+      button.type = 'button';
+      button.setAttribute('aria-pressed', String(label === method));
+      button.addEventListener('click', () => {
+        method = label;
+        $('methodButtons').querySelectorAll('button').forEach(item =>
+          item.setAttribute('aria-pressed', String(item.textContent === label)));
+      });
+      return button;
+    }));
+  }
+
+  function statusTag(el, text, isActive) {
+    el.textContent = text;
+    el.classList.toggle('active', Boolean(isActive));
+  }
+
+  function stockOrderIssue(source, direction) {
+    if (!E.isStock(currentSymbol()) || !source) return '';
+    if (!source.limits) return '當日上下限缺可核對的基準，僅供回放';
+    if (source.dayTrade !== true) return '當日現股當沖資格未開放或未核實，僅供回放';
+    if (direction < 0 && source.shortAllowed !== true) return '當日先賣後買未開放或未核實';
+    return '';
+  }
+
+  function renderPractice() {
+    if (page !== 'practice') return;
+    const s = settings();
+    const a = active();
+    const current = latest();
+    const source = session();
+    const product = currentProduct();
+    const symbol = currentSymbol();
+    const stock = E.isStock(symbol);
+    const unit = E.unitOf(symbol);
+    const isRunning = running();
+    const terminal = isRunning && atFinalBar();
+    const position = a?.position;
+    const pending = a?.pending;
+    const flatRecord = a?.lastTrade;
+    $('ticker').textContent = symbol;
+    $('productName').textContent = product.label;
+    $('contractSpec').textContent = stock ? `每張 1,000 股｜${product.etf ? 'ETF' : '股票'}價位分級跳動` :
+      `最小跳動 ${product.tick}｜每點 ${shortMoney(product.point)} ${product.currency}`;
+    statusTag($('runStatus'), readOnly ? '唯讀' : isRunning ?
+      (terminal ? '最後一根' : timer ? '播放中' : '已暫停') :
+      source && a?.ended ? '已結束' : '尚未抽取', isRunning && !readOnly);
+    $('displayClock').textContent = current ? E.clock(barTime(current)) : '--:--';
+    let timeLabel = current && a.ended ? `${source.day} · ${source.section}` : '台北時間';
+    if (s.exchangeClock && current) {
+      timeLabel += symbol === 'TX' || stock ? ` ／ ${E.clock(barTime(current))} TPE` :
+        ` ／ ${E.clock(barTime(current), E.chicago)} CT`;
+    }
+    $('exchangeTime').textContent = timeLabel;
+    $('play').disabled = readOnly || !isRunning || Boolean(timer) || terminal;
+    $('pause').disabled = !timer;
+    $('next').disabled = readOnly || !isRunning;
+    $('finish').disabled = readOnly || !isRunning;
+    $('finish').textContent = terminal ? '完成回合' : position ? '結束並平倉' : '結束本回合';
+    $('draw').disabled = readOnly || isRunning;
+    const orderDisabled = readOnly || !isRunning || Boolean(position || pending);
+    $('long').disabled = orderDisabled || terminal || Boolean(stockOrderIssue(source, 1));
+    $('short').disabled = orderDisabled || terminal || Boolean(stockOrderIssue(source, -1));
+    $('short').textContent = stock ? '先賣後買' : '做空';
+    $('next').hidden = terminal;
+    $('observe').disabled = orderDisabled;
+    $('flatten').hidden = !position;
+    $('flatten').disabled = readOnly || !position || Boolean(pending);
+    $('reason').disabled = orderDisabled;
+    $('methodButtons').querySelectorAll('button').forEach(button => { button.disabled = orderDisabled; });
+    statusTag($('orderState'), pending ? (pending.side ? '進場待成交' : '平倉待成交') :
+      position ? (position.direction > 0 ? '持多單' : '持空單') : '空手', position || pending);
+    const prepared = isRunning && !position && !pending ? preparedPlan() : null;
+    const plan = position?.atm || pending?.atm || prepared?.plan || s.atm;
+    const priceUnit = stock ? '價差' : '點數';
+    $('atmShort').textContent = `ATM · ${plan.legs.length} ${unit} · ${plan.unit === 'points' ? priceUnit : product.currency}${plan.be && plan.legs.length > 1 ? ' · 保本' : ''}`;
+    const messages = [];
+    if (prepared?.median != null) messages.push(`振幅基準 ${shortMoney(prepared.median)} ${stock ? '元' : '點'}（歷史 ${prepared.sampleDays} 日 · 近期 ${prepared.recentSampleBars} 根）`);
+    if (!terminal && prepared?.sampleDays === 0) messages.push('同時刻歷史樣本不足，使用原設定，這筆列入試用');
+    else if (prepared?.sampleDays > 0 && prepared.sampleDays <= 2) messages.push(`同時刻歷史僅 ${prepared.sampleDays} 日`);
+    if (prepared?.historicalBackfillDays) messages.push(`收盤前向前補樣 ${prepared.historicalBackfillDays} 日`);
+    if (prepared?.shortStop) messages.push('停損小於振幅基準');
+    if (prepared?.plan.auto && prepared.median != null) messages.push(`自動首${unit}停損 ${shortMoney(plan.legs[0].stop)} ${stock ? '元' : '點'} · 停利 ${shortMoney(plan.legs[0].target)} ${stock ? '元' : '點'}`);
+    if (prepared?.costFloorDistance) messages.push(`按來回成本設定的停損下限 ${shortMoney(prepared.costFloorDistance)} ${stock ? '元' : '點'}`);
+    if (source?.limits) messages.push(`漲停 ${price(source.limits.up)} · 跌停 ${price(source.limits.down)}`);
+    if (stock && source) {
+      if (source.rows[0][0] > source.start) messages.push(`本日從 ${E.clock(source.rows[0][0])} 開始`);
+      if (source.rows[0][6] === 'volume-missing') messages.push('開盤第一根成交量未提供');
+      const opening = source.openCheck;
+      if (opening?.status === 'mismatch') {
+        messages.push(`開盤價與官方不符（來源 ${price(opening.sourceOpen)} 元，官方 ${price(opening.officialOpen)} 元）`);
+      }
+      const issue = stockOrderIssue(source, -1);
+      if (issue) messages.push(issue);
+      if (terminal || a.ended) {
+        if (current?.[6] === 'auction') messages.push('13:30 收盤集合競價');
+        else if (!source.closeAuction?.available) messages.push('缺 13:30 撮合資料，最晚可回放至最後可得行情');
+      }
+      if (a.ended && !source.closeAuction?.available && Number.isFinite(source.closeAuction?.officialClose)) {
+        const label = atFinalBar() ? '最後可得分 K' : '結束回合時分 K';
+        messages.push(`官方日收盤 ${price(source.closeAuction.officialClose)} 元 · ${label} 收價 ${price(current[4])} 元`);
+      }
+    }
+    if (position?.atm) messages.push(`持倉計畫 · 市價滑價 ${position.rules.slippage} 跳 · ${stock ?
+      '手續費 ' + shortMoney((position.rules.feeDiscount ?? 1) * 10) + ' 折' : '單邊手續費 ' + shortMoney(position.rules.fee)}`);
+    const volumeFlag = (position?.record || flatRecord)?.liquidity?.at(-1);
+    if (volumeFlag) messages.push(`${volumeFlag.action} ${volumeFlag.quantity} ${unit}超過當根量（${volumeFlag.volume} ${stock ? '股' : '口'}）的 10%`);
+    $('planHint').textContent = messages.join('｜');
+    const risk = !terminal && !position && !pending ? orderRisk(plan) : null;
+    $('orderRisk').textContent = risk?.text ?? '';
+    $('orderRisk').classList.toggle('risk-warning', Boolean(risk?.warning));
+    renderCostPreview(prepared?.costs, symbol, product.currency);
+    const quote = position || flatRecord;
+    if (quote) {
+      const table = node('table');
+      const header = node('thead');
+      const tr = node('tr');
+      for (const label of [`${unit}數`, '停損', '停利', '出場']) tr.append(node('th', label));
+      header.append(tr);
+      const body = node('tbody');
+      quote.legs.forEach((leg, i) => body.append(tableRow([
+        i + 1, price(leg.stop, product), price(leg.target, product),
+        leg.exit ? `${E.exitLabels[leg.exit.reason]} ${price(leg.exit.price, product)}` :
+          quote.mark ? '鎖死未平倉' : position ? '持有' : '未成交',
+      ])));
+      table.append(header, body);
+      $('position').replaceChildren(node('strong', `${action({ symbol, direction: quote.direction })} · 進場 ${price(quote.entry, product)}`), table);
+      if (quote.closeData === 'last-bar') $('position').append(node('p', '資料尾端模擬平倉 · 無 13:30 撮合資料', 'muted'));
+      if (quote.mark) $('position').append(node('p', `鎖死估值 ${shortMoney(quote.mark.net)} ${product.currency} · 最後價 ${price(quote.mark.price)}`, 'muted'));
+      if (quote.mark?.uncoveredShort) $('position').append(node('p', '未含借券與強制回補費用', 'muted'));
+      if (isNew(position) && current) $('position').append(node('p',
+        `浮動損益 ${shortMoney(Execution.unrealized(position, current[4]))} ${product.currency}（扣費前）`, 'muted'));
+    } else {
+      $('position').replaceChildren();
+    }
+    const entries = coverage.filter(row => row.symbol === symbol);
+    $('dataHint').textContent = source ? `行情來源 · ${source.source}` :
+      entries.map(({ source: label, stats }) => stats.days ? `${label} · ${stats.days} 個交易日` : label).join(' ／ ');
+    progress();
+    scheduleCharts();
+  }
+
+  function chartData(period) {
+    const current = session();
+    const a = active();
+    const history = chartHistory();
+    if (!current || !latest()) return [[], []];
+    const overlays = settings().overlays;
+    const cached = chartCache.get(period);
+    if (cached?.index === a.index && cached.overlays === overlays) return cached.result;
+    const bars = E.chartBars(history, current, a.index + 1, period, currentSymbol(), overlays.vwap);
+    const result = [bars, E.overlayValues(bars, overlays)];
+    chartCache.set(period, { index: a.index, overlays, result });
+    return result;
+  }
+
+  function scheduleCharts() {
+    if (raf || page !== 'practice') return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      if (page !== 'practice') return;
+      const primary = paint('A', settings().periodA);
+      const secondary = settings().layout !== 'single' && paint('B', settings().periodB);
+      if (primary || secondary) {
+        save();
+        refreshRemaining();
+      }
+    });
+  }
+
+  function paint(slot, period) {
+    const main = slot === 'A';
+    const canvas = $('chart' + slot);
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (!w || !h) return;
+    const scale = window.devicePixelRatio || 1;
+    const width = Math.round(w * scale);
+    const height = Math.round(h * scale);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(width / w, 0, 0, height / h, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = '11px ui-monospace, monospace';
+    ctx.textBaseline = 'middle';
+    const [bars, overlays] = chartData(period);
+    const top = 12, left = 5, bottom = h - 28, right = w - 66;
+    const grid = '#2a3a30';
+    const text = '#a2b3a7';
+    const shown = Math.min(Math.max(12, Math.floor((right - left) / 7)), main ? 80 : 105);
+    const offset = Math.min(chartOffsets[slot], Math.max(0, bars.length - 1));
+    const end = bars.length - offset;
+    const first = Math.max(0, end - shown);
+    const view = bars.slice(first, end);
+    const points = overlays.slice(first, end);
+    const last = view.at(-1);
+    const lastOnScreen = view.length - 1;
+    const step = (right - left - 5) / Math.max(Math.min(shown, 16), view.length);
+    const x = i => right - 4 - (lastOnScreen - i + 0.5) * step;
+    const colors = settings().redUp ? ['#fb918a', '#7fd9a7'] : ['#7fd9a7', '#fb918a'];
+    const opts = settings().overlays;
+    const series = [
+      ['ema', 'ema'], ['sma', 'sma'], ['bb', 'up'], ['bb', 'mid'], ['bb', 'down'], ['vwap', 'vwap'],
+    ].filter(([key]) => opts[key].on);
+    const prices = [...view.flatMap(b => [b.l, b.h]), ...points.flatMap(p =>
+      series.map(([, field]) => p[field]).filter(Number.isFinite))];
+    const minimum = last ? Math.min(...prices) : 0;
+    const maximum = last ? Math.max(...prices) : 1;
+    const padding = Math.max((maximum - minimum) * .08, currentProduct().tick * 2);
+    const low = minimum - padding, high = maximum + padding;
+    const volTop = bottom - (bottom - top) * .14;
+    const y = p => top + (high - p) / (high - low) * (volTop - top);
+    const vMax = Math.max(1, ...view.map(b => b.v));
+    const vY = v => bottom - v / vMax * (bottom - volTop - 3);
+    const line = (x1, y1, x2, y2, color) => {
+      ctx.strokeStyle = color;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    };
+    for (let i = 0; i <= 5; i++) {
+      const py = top + (volTop - top) * i / 5;
+      line(left, py, right, py, grid);
+      ctx.fillStyle = text;
+      if (last) ctx.fillText(price(high - (high - low) * i / 5), right + 5, py);
+    }
+    line(left, bottom, right, bottom, grid);
+    line(right, top, right, bottom, grid);
+    if (!last) {
+      for (let i = 0; i < 6; i++) line(left + (right - left) * i / 5, top, left + (right - left) * i / 5, bottom, grid);
+      ctx.fillStyle = text;
+      ctx.font = '13px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('抽取一天後顯示行情', (left + right) / 2, Math.round((top + volTop) / 2));
+      ctx.textAlign = 'left';
+    } else {
+      const labelGap = Math.max(1, Math.ceil(56 / step));
+      for (let i = lastOnScreen; i >= 0; i -= labelGap) {
+        const px = x(i);
+        const tx = Math.min(right - 36, Math.max(left, px - 15));
+        line(px, top, px, bottom, grid);
+        ctx.fillStyle = text;
+        ctx.fillText(E.clock(view[i].t), tx, bottom + 13);
+      }
+      for (const [i, bar] of view.entries()) {
+        const px = x(i);
+        const color = bar.c >= bar.o ? colors[0] : colors[1];
+        const body = Math.min(10, Math.max(2, step * .63));
+        ctx.fillStyle = color;
+        ctx.globalAlpha = .35;
+        ctx.fillRect(px - body / 2, vY(bar.v), body, bottom - vY(bar.v));
+        ctx.globalAlpha = 1;
+        line(px, y(bar.h), px, y(bar.l), color);
+        ctx.fillRect(px - body / 2, Math.min(y(bar.o), y(bar.c)), body, Math.max(1, Math.abs(y(bar.o) - y(bar.c))));
+        if (bar.gap) {
+          ctx.setLineDash([3, 4]);
+          line(px, top, px, bottom, '#eac478');
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#ffd991';
+          ctx.fillText(`缺 ${bar.gap} 分`, Math.max(left, Math.min(right - 64, px + 4)), top + 9);
+        }
+      }
+      for (const [key, field] of series) {
+        ctx.beginPath();
+        let joined = false;
+        points.forEach((point, i) => {
+          if (point[field] === null) { joined = false; return; }
+          if (joined && !view[i].gap && !(key === 'vwap' && view[i].sessionStart)) ctx.lineTo(x(i), y(point[field]));
+          else ctx.moveTo(x(i), y(point[field]));
+          joined = true;
+        });
+        ctx.strokeStyle = E.indicators[key].color;
+        ctx.globalAlpha = field === 'mid' ? .45 : .86;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      const latestY = y(last.c);
+      const color = last.c >= last.o ? colors[0] : colors[1];
+      ctx.setLineDash([3, 4]);
+      line(left, latestY, right, latestY, color);
+      ctx.setLineDash([]);
+      ctx.fillStyle = color;
+      ctx.fillRect(right, latestY - 8, w - right, 16);
+      ctx.fillStyle = '#112016';
+      ctx.fillText(price(last.c), right + 5, latestY);
+
+      const position = offset ? null : active()?.position;
+      if (position) {
+        const levels = new Map([[position.entry, ['進場', '#9dbdfa']]]);
+        position.legs.forEach((leg, i) => {
+          if (!leg.exit) {
+            levels.set(leg.stop, [leg.stop === position.entry ? '進場／保本' : `停損 ${i + 1}`, '#fb918a']);
+            levels.set(leg.target, [`停利 ${i + 1}`, '#7fd9a7']);
+          }
+        });
+        ctx.setLineDash([6, 3]);
+        let above = 0, below = 0;
+        for (const [level, [label, tint]] of levels) {
+          const ordinate = level > high ? top + 7 + above++ * 13 :
+            level < low ? volTop - 7 - below++ * 13 : y(level);
+          line(left, ordinate, right, ordinate, tint);
+          ctx.fillStyle = tint;
+          ctx.fillText(`${level > high ? '↑ ' : level < low ? '↓ ' : ''}${label} ${price(level)}`, left + 3, ordinate - 6);
+        }
+        ctx.setLineDash([]);
+      }
+
+      const pointer = hovered[slot];
+      if (pointer && pointer.x >= left && pointer.x <= right && pointer.y <= bottom && pointer.y >= top) {
+        const index = Math.round((pointer.x - x(0)) / step);
+        if (view[index]) {
+          line(x(index), top, x(index), bottom, '#96b09d');
+          line(left, pointer.y, right, pointer.y, '#96b09d');
+        }
+      }
+    }
+    const pointer = hovered[slot];
+    const focusIndex = pointer ? Math.round((pointer.x - x(0)) / step) : lastOnScreen;
+    const selected = view[focusIndex] || last;
+    const selectedValues = points[focusIndex] || points.at(-1);
+    const partial = !offset && last && running() && latest()[0] < last.t + period - 1;
+    $('chart' + slot + 'Label').textContent = `${main ? '主圖' : '副圖'} · ${period}K${partial ? ' · 形成中' : ''}${offset ? ' · 歷史' : ''}`;
+    $('chart' + slot + 'Price').textContent = selected ?
+      `開 ${price(selected.o)} 高 ${price(selected.h)} 低 ${price(selected.l)} 收 ${price(selected.c)}` +
+      (selected.volumeMissing ? ' · 成交量未提供' : '') : '';
+    canvas.setAttribute('aria-label', selected ?
+      `${period} 分 K，台北 ${E.clock(selected.t)}，${$('chart' + slot + 'Price').textContent}` : `${period} 分 K，等待抽取行情`);
+    $('legend' + slot).replaceChildren(...Object.entries(E.indicators).filter(([key]) => opts[key].on)
+      .map(([key, spec]) => {
+        const value = selectedValues?.[key === 'bb' ? 'mid' : key];
+        const label = node('span', `${spec.label}${opts[key].period ? ' ' + opts[key].period : ''} ${Number.isFinite(value) ? price(value) : '—'}`);
+        label.style.color = spec.color;
+        return label;
+      }));
+    return noteWarmup(view);
+  }
+
+  function stop() {
+    if (!timer) return;
+    clearInterval(timer);
+    timer = null;
+    renderPractice();
+  }
+
+  function startPlayback() {
+    if (!readOnly && running() && !timer && !atFinalBar()) {
+      timer = setInterval(step, 1000 / settings().speed);
+      renderPractice();
+    }
+  }
+
+  function roundSession(prior) {
+    return available(prior.symbol).find(item => item.day === prior.day && item.section === prior.section);
+  }
+
+  function sessionWindow(item) {
+    return { day: item.day, marketFrom: item.rows[0][0], marketTo: item.rows.at(-1)[0] };
+  }
+
+  function noteWarmup(view) {
+    const entry = round();
+    if (!entry || readOnly || !view.length) return false;
+    const seen = entry.warmupSeen ?? [];
+    const added = chartHistory().filter(item => view.some(bar => bar.t >= item.start && bar.t <= item.rows.at(-1)[0]))
+      .map(sessionWindow).filter(window => !seen.some(item => item.marketFrom === window.marketFrom));
+    if (!added.length) return false;
+    entry.warmupSeen = [...seen, ...added];
+    entry.revision++;
+    return true;
+  }
+
+  function drawCandidates(s) {
+    const groups = new Map();
+    const seenDays = new Set();
+    const viewed = [];
+    const unknown = [];
+    for (const prior of state.rounds) {
+      if (prior.ended) seenDays.add(prior.day);
+      if (prior.warmupSeen) viewed.push(...prior.warmupSeen);
+      if (!prior.warmupTracking) {
+        const item = roundSession(prior);
+        if (item) unknown.push(...E.precedingSessions(available(prior.symbol), item, prior.symbol).map(sessionWindow));
+      }
+    }
+    const fresh = new Map();
+    const sessions = available(s.symbol);
+    for (const candidate of sessions) {
+      const index = E.startingIndex(candidate, s);
+      if (index < 0) continue;
+      if (!groups.has(candidate.day)) groups.set(candidate.day, []);
+      const exposure = { symbol: s.symbol, section: candidate.section, ...sessionWindow(candidate),
+        marketFrom: candidate.rows[index][0] };
+      const warmupRevealed = E.warmupExposure(exposure, viewed, unknown);
+      const crossRevealed = E.crossMarketReveal(state.rounds, exposure, prior => {
+        const item = roundSession(prior);
+        return item ? sessionWindow(item) : null;
+      });
+      const item = { candidate, index, exposure, crossRevealed, warmupRevealed };
+      groups.get(candidate.day).push(item);
+      if (!seenDays.has(candidate.day) && warmupRevealed === false && !crossRevealed &&
+          E.practicePlan(s.atm, E.productFor(s.symbol, candidate.day), sessions, candidate, index, s.symbol).sampleDays > 0) {
+        if (!fresh.has(candidate.day)) fresh.set(candidate.day, []);
+        fresh.get(candidate.day).push(item);
+      }
+    }
+    return { groups, fresh };
+  }
+
+  function refreshRemaining() {
+    $('drawRemaining').textContent = running() ? '' :
+      `未看過且有歷史樣本 · 剩餘 ${num(drawCandidates(settings()).fresh.size)} 天`;
+  }
+
+  function draw() {
+    if (readOnly || running()) return;
+    const s = settings();
+    const choices = drawCandidates(s);
+    const groups = choices.fresh.size ? choices.fresh : choices.groups;
+    if (!groups.size) {
+      notice('這個商品或起始時間沒有可用行情。請換起始時間，或匯入 1 分 K CSV。', true);
+      return;
+    }
+    const seen = new Map();
+    for (const item of state.rounds) {
+      if (item.symbol === s.symbol) seen.set(item.day, (seen.get(item.day) || 0) + 1);
+    }
+    const days = [...groups.keys()];
+    const fewest = Math.min(...days.map(day => seen.get(day) || 0));
+    const leastSeen = days.filter(day => (seen.get(day) || 0) === fewest);
+    const previous = session()?.day;
+    const eligible = leastSeen.length > 1 ? leastSeen.filter(day => day !== previous) : leastSeen;
+    const selected = groups.get(eligible[Math.floor(Math.random() * eligible.length)]);
+    const { candidate, index, exposure, crossRevealed, warmupRevealed } = selected[Math.floor(Math.random() * selected.length)];
+    const firstMinute = candidate.rows[index][0];
+    state.active = { id: uid(), symbol: s.symbol, key: candidate.id, contract: candidate.contract,
+      index, cursor: firstMinute,
+      position: null, shadows: [], pending: null, ended: false };
+    state.rounds.push({ id: active().id, ...exposure, marketTo: firstMinute, crossRevealed, warmupRevealed,
+      warmupTracking: true, warmupSeen: [],
+      drawNumber: (seen.get(candidate.day) || 0) + 1, played: 1, trades: 0, ended: false, revision: 1 });
+    $('reason').value = '';
+    method = '';
+    methods();
+    save();
+    notice();
+    syncToolbar();
+    renderPractice();
+  }
+
+  function recordBase(type, reason, selected, basis) {
+    const [bars, lines] = chartData(settings().periodA);
+    const terminal = type === 'observe' && atFinalBar();
+    const decisionMinute = barTime(latest());
+    const stock = E.isStock(active().symbol);
+    const costFloor = basis.plan.auto ? basis.plan.costFloor ?? 0 : 0;
+    return {
+      id: uid(), run: active().id, symbol: active().symbol, day: null,
+      type, terminal, time: E.clock(decisionMinute), decisionAt: new Date(decisionMinute * 60000).toISOString(),
+      section: session().section, reason, method: selected, legacy: basis.sampleDays === 0 && !terminal,
+      riskBasis: { version: stock ? (costFloor > 0 ? E.stockCostRiskVersion : E.stockRiskVersion) :
+        (costFloor > 0 ? E.costRiskVersion : E.riskVersion),
+        sampleDays: basis.sampleDays, median: basis.median,
+        historicalMedian: basis.historicalMedian, recentMedian: basis.recentMedian,
+        recentSampleBars: basis.recentSampleBars, historicalBackfillDays: basis.historicalBackfillDays,
+        costFloor, costFloorDistance: basis.costFloorDistance ?? 0,
+        mode: settings().atm.auto ? (basis.median === null ? 'fallback' : 'auto') : 'manual' },
+      period: settings().periodA, market: E.marketState(bars, lines, settings().overlays),
+    };
+  }
+
+  function orderRisk(plan, direction) {
+    const product = currentProduct();
+    const { currency, point } = product;
+    const stock = E.isStock(currentSymbol());
+    const unit = E.unitOf(currentSymbol());
+    const { capital, marginBook } = settings();
+    const quote = latest()?.[4];
+    const perLeg = plan.legs.map(leg => stock && quote ? Math.max(...(direction ? [direction] : [1, -1])
+      .map(side => Math.abs(E.orderLevels(quote, side, leg, plan.unit, product).stop - quote) * point)) :
+      E.distance(leg.stop, plan.unit, product, true) * point);
+    const total = perLeg.reduce((sum, amount) => sum + amount, 0);
+    const required = (stock ? (quote ?? 0) * point : marginBook[currentSymbol()] || 0) * perLeg.length;
+    const requiredLabel = stock ? '估計名目成交額' : '所需保證金';
+    let text = `初始停損風險 · ${perLeg.map((amount, i) => `第 ${i + 1} ${unit} ${shortMoney(amount)}`).join(' ／ ')} · 合計 ${shortMoney(total)} ${currency}（費稅與滑價另計）`;
+    if (required) text += ` · ${requiredLabel} ${shortMoney(required)} ${currency}`;
+    const account = E.accountKey(product);
+    if (!capital[account]) return { text: text + ' · 尚未設定本金，無法檢查資金是否足夠', warning: '' };
+    const balance = Performance.accountBalance(state.records, capital, account);
+    text += ` · 帳戶餘額 ${shortMoney(balance)} ${currency} · 風險占餘額 ${balance > 0 ? percent(total / balance) : '—'}`;
+    const warnings = [];
+    if (total > balance) warnings.push('停損風險超過餘額');
+    if (required && required > balance) warnings.push(`${requiredLabel}超過餘額`);
+    const warning = warnings.join('、');
+    return { text: text + (warning ? ` · 警告：${warning}` : ''), warning };
+  }
+
+  function costWarnings(estimate) {
+    if (!Number.isFinite(estimate?.entryPrice)) return '';
+    if (!estimate.targetReachable) return '至少一個停利價今日無法成交';
+    if (estimate.targetNet <= 0) return '停利扣成本後沒有淨利';
+    if (!estimate.stopReachable) return '停損估計不可成交';
+    const threshold = settings().winRateWarning / 100;
+    if (estimate.breakEvenWinRate > threshold) return `打平勝率 ${percent(estimate.breakEvenWinRate)} 超過門檻 ${percent(threshold)}`;
+    return '';
+  }
+
+  function renderCostPreview(estimates, symbol, currency) {
+    const panel = $('costPreview');
+    panel.replaceChildren();
+    if (!estimates?.length) return;
+    const sides = node('div', undefined, 'cost-sides');
+    const money = amount => Number.isFinite(amount) ? shortMoney(amount) : '—';
+    for (const estimate of estimates) {
+      const direction = action({ symbol, direction: estimate.direction });
+      const side = node('div', undefined, 'cost-side');
+      side.append(node('strong', direction));
+      sides.append(side);
+      if (!Number.isFinite(estimate.entryPrice)) {
+        side.append(node('p', '參考價無法估計進場'));
+        continue;
+      }
+      const stats = node('dl');
+      for (const [label, value] of [
+        ['來回成本', estimate.roundTripReachable ? money(estimate.roundTripCost) : '日限不可成交'],
+        ['停利淨損益', money(estimate.targetNet)],
+        ['停損淨賠', Number.isFinite(estimate.stopNet) ? money(-estimate.stopNet) : '—'],
+        ['打平勝率', percent(estimate.breakEvenWinRate)],
+      ]) {
+        stats.append(node('dt', label), node('dd', value));
+      }
+      side.append(stats);
+      const warning = costWarnings(estimate);
+      if (warning) side.append(node('p', warning, 'risk-warning'));
+    }
+    panel.append(node('p', `依目前收價預估 · ${E.isStock(symbol) ? '元' : currency}`, 'muted'), sides);
+  }
+
+  function decision(direction) {
+    if (readOnly || !running() || active().position || active().pending) return;
+    if (direction && atFinalBar()) return;
+    const issue = direction && stockOrderIssue(session(), direction);
+    if (issue) { notice(issue, true); return; }
+    const reason = $('reason').value.trim();
+    if (!reason || (direction && !method)) {
+      notice(!reason ? '請先寫下當下的理由。' : '請先選擇一種進場方式。', true);
+      return;
+    }
+    const prepared = preparedPlan();
+    if (direction) {
+      const warning = [orderRisk(prepared.plan, direction).warning,
+        costWarnings(prepared.costs?.find(item => item.direction === direction))].filter(Boolean).join('、');
+      active().pending = { side: direction, atm: prepared.plan, rules: E.executionRules(settings(), currentSymbol()),
+        record: recordBase('trade', reason, method, prepared) };
+      if (prepared.basePlan.auto && prepared.basePlan.costFloor) active().pending.basePlan = prepared.basePlan;
+      active().lastTrade = null;
+      notice('市價單已送出，等待下一根開盤。' + (prepared.shortStop ? '停損低於振幅基準。' : '') +
+        (prepared.sampleDays === 0 ? '同時刻歷史樣本不足，這筆列入試用。' : '') +
+        (warning ? `警告：${warning}。` : ''), Boolean(warning));
+    } else {
+      state.records.push(recordBase('observe', reason, '觀望', prepared));
+      notice('已記錄觀望。');
+    }
+    $('reason').value = '';
+    save();
+    renderPractice();
+  }
+
+  function liquidity(position, row, quantity, action) {
+    const stock = E.isStock(position.symbol);
+    if (row[6] === 'volume-missing' || quantity * (stock ? 1000 : 1) <= row[5] * cap) return '';
+    (position.record.liquidity ||= []).push({ at: new Date(barTime(row) * 60000).toISOString(),
+      quantity, volume: row[5], action });
+    return ` 此筆${E.unitOf(position.symbol)}數超過成交分鐘交易量的 10%，流動性可能不足。`;
+  }
+
+  function executePending(row, ticks) {
+    const a = active();
+    const order = a.pending;
+    if (!order) return;
+    a.pending = null;
+    const limits = session().limits;
+    const auction = row[6] === 'auction';
+    if (order.side) {
+      if (auction) {
+        recordUnfilled(order, '收盤集合競價未成交', row[0] * 60000);
+        notice('收盤集合競價僅接受限價，市價進場未成交。', true);
+        return;
+      }
+      const product = currentProduct();
+      if (order.basePlan) {
+        const estimate = Execution.estimateOrder(a.symbol, product, order.side, row[1], order.basePlan, order.rules, limits);
+        if (estimate) {
+          const adjusted = E.applyCostFloor(order.basePlan, product, [{ direction: order.side, ...estimate }]);
+          order.atm = adjusted.plan;
+          order.record.riskBasis.costFloorDistance = adjusted.costFloorDistance;
+        }
+      }
+      a.position = Execution.enter(a.symbol, product, order.side, row, order.atm, order.rules, limits,
+        ticks?.[0]?.[0]);
+      if (!a.position) {
+        recordUnfilled(order, '漲跌停未成交', row[0] * 60000 + (ticks?.[0]?.[0] ?? 0) * 1000);
+        notice('漲跌停未成交，已留在本回合的委託紀錄。', true);
+        return;
+      }
+      a.position.record = order.record;
+      const current = round();
+      if (current) { current.trades++; current.revision++; }
+      notice('市價進場 ' + price(a.position.entry) + liquidity(a.position, row, a.position.legs.length, '進場'));
+    } else if (a.position) {
+      if (isNew(a.position)) {
+        if (auction) a.position.record.closeData = 'auction';
+        const quantity = a.position.legs.filter(leg => !leg.exit).length;
+        const closed = Execution.flatten(a.position, row, 'manual', limits, auction, ticks?.[0]?.[0]);
+        const filled = quantity - a.position.legs.filter(leg => !leg.exit).length;
+        const warning = liquidity(a.position, row, filled, '手動平倉');
+        if (closed) commitTrade(true);
+        notice((closed ? '手動平倉已成交。' : '單向觸及日限，平倉委託等待解鎖。') + warning);
+      } else {
+        E.flatten(a.position, row, 'manual');
+        commitTrade(true);
+      }
+    }
+    if (order.end) {
+      for (const position of a.shadows) {
+        if (auction) position.record.closeData = 'auction';
+        Execution.flatten(position, row, 'manual', limits, auction, ticks?.[0]?.[0]);
+      }
+    }
+  }
+
+  function encodeExecution(value) {
+    if (Array.isArray(value)) return value.map(encodeExecution);
+    if (!value || typeof value !== 'object') return value;
+    const result = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (['at', 'moneyAt', 'entryAt', 'exitAt'].includes(key) && Number.isFinite(item)) {
+        result[key] = new Date(item).toISOString();
+        if (key === 'at' && value.reason) result.time = E.clock(item / 60000);
+      } else if (key === 'minute' && Number.isFinite(item)) {
+        result.at ??= new Date(item * 60000).toISOString();
+      } else result[key] = encodeExecution(item);
+    }
+    return result;
+  }
+
+  function writeTrade(position) {
+    const previous = state.records.find(record => record.id === position.record.id);
+    const details = isNew(position) ? {
+      ...encodeExecution(Execution.snapshot(position)),
+      time: E.clock(position.entryAt / 60000),
+    } : {
+      legacy: true, direction: position.direction, entry: position.entry,
+      legs: position.legs.map(({ exit, ...leg }) => {
+        const { minute, ...fill } = exit;
+        return { ...leg, exit: { ...fill, time: E.clock(minute + 1) } };
+      }),
+    };
+    const record = { ...position.record, ...details, day: previous?.day ?? null,
+      legacy: !E.isFormal(position.record) || !isNew(position),
+      bookedAt: previous?.bookedAt ?? new Date().toISOString(),
+      revision: (previous?.revision || 0) + 1 };
+    state.records = E.mergeLedger(state.records, [record]);
+    if (active().lastTrade?.id === record.id || active().position?.record.id === record.id) active().lastTrade = record;
+  }
+
+  function commitTrade(force = false) {
+    const a = active();
+    const position = a.position;
+    if (!position || (!force && position.legs.some(leg => !leg.exit))) return false;
+    writeTrade(position);
+    if (isNew(position) && Execution.done(position) && !Execution.alternativeDone(position)) a.shadows.push(position);
+    a.position = null;
+    return true;
+  }
+
+  function liquidateAtClose(atEnd) {
+    const a = active();
+    const limits = session().limits;
+    const reason = atEnd ? 'close' : 'manual';
+    const title = atEnd ? '收盤平倉' : '手動平倉';
+    const closeData = E.isStock(a.symbol) && atEnd ? (latest()[6] === 'auction' ? 'auction' : 'last-bar') : null;
+    cancelPendingEntry();
+    a.pending = null;
+    if (a.position) {
+      if (isNew(a.position)) {
+        if (closeData) a.position.record.closeData = closeData;
+        const before = a.position.legs.filter(leg => !leg.exit).length;
+        Execution.flatten(a.position, latest(), reason, limits, true);
+        Execution.markLocked(a.position, latest(), limits);
+        liquidity(a.position, latest(), before - a.position.legs.filter(leg => !leg.exit).length,
+          title);
+      } else E.flatten(a.position, latest(), reason);
+      commitTrade(true);
+    }
+    for (const position of a.shadows) {
+      if (closeData) position.record.closeData = closeData;
+      Execution.flatten(position, latest(), reason, limits, true);
+      Execution.markLocked(position, latest(), limits);
+      writeTrade(position);
+    }
+    a.shadows = [];
+  }
+
+  function conclude(atEnd) {
+    if (!running()) return;
+    const a = active();
+    const s = session();
+    liquidateAtClose(atEnd);
+    a.ended = true;
+    const current = round();
+    if (current) { current.ended = true; current.early = !atEnd; current.revision++; }
+    for (const record of state.records) {
+      if (record.run === a.id) {
+        record.day = s.day;
+        record.drawNumber = current?.drawNumber;
+        record.crossRevealed = current?.crossRevealed;
+        record.warmupRevealed = current?.warmupRevealed;
+        record.revision = (record.revision || 0) + 1;
+      }
+    }
+    stop();
+    save();
+    syncToolbar();
+    notice((atEnd ? '已播到時段最後一根 K 棒。' : '已結束本回合。') +
+      (current?.cancelledEntries?.some(order => !order.outcome || order.outcome === '取消委託') ?
+        ' 尚未成交的進場委託已取消並留在回合紀錄。' : '') +
+      (a.lastTrade?.mark ? ' 鎖死未平倉已按最後價估值。' :
+        a.lastTrade?.complete === false ? ' 未平倉部位沒有可用的結束估值。' : ''));
+    renderPractice();
+  }
+
+  function recordUnfilled(queued, outcome, timestamp) {
+    const current = round();
+    if (current) {
+      (current.cancelledEntries ||= []).push({
+        direction: queued.side, method: queued.record.method, reason: queued.record.reason,
+        decisionAt: queued.record.decisionAt, at: new Date(timestamp).toISOString(), outcome,
+      });
+      current.revision++;
+    }
+  }
+
+  function cancelPendingEntry() {
+    const queued = active().pending;
+    if (!queued?.side) return;
+    recordUnfilled(queued, '取消委託', barTime(latest()) * 60000);
+    active().pending = null;
+  }
+
+  function finishRound() {
+    if (readOnly || !running()) return;
+    cancelPendingEntry();
+    if ((active().position || active().shadows.length) && active().index + 1 < session().rows.length) {
+      active().pending = { end: true };
+      step();
+      return;
+    }
+    conclude(atFinalBar());
+  }
+
+  function step() {
+    if (readOnly || !running()) { stop(); return; }
+    const a = active();
+    const current = session();
+    if (a.index + 1 >= current.rows.length) { conclude(true); return; }
+    const lastMinute = latest()[0];
+    a.index++;
+    const row = latest();
+    a.cursor = row[0];
+    const item = round();
+    if (item) { item.played++; item.marketTo = row[0]; item.marketFrom ??= lastMinute; item.revision++; }
+    const ticks = E.tickPath(current, a.index);
+    const missing = row[0] - lastMinute - 1;
+    if (missing) notice('本次跳過 ' + missing + ' 個沒有行情的分鐘，期間未模擬成交。');
+    const stopAtOpen = a.pending?.end;
+    const shadows = a.shadows.slice();
+    executePending(row, ticks);
+    if (row[6] === 'auction') {
+      liquidateAtClose(true);
+      stop();
+      if (!item?.cancelledEntries?.some(order => order.outcome === '收盤集合競價未成交')) {
+        notice('已播到 13:30 收盤集合競價。可以記錄觀望或完成回合。');
+      }
+      save();
+      renderPractice();
+      return;
+    }
+    for (const position of shadows) {
+      Execution.advance(position, row, ticks, current.limits);
+      if (Execution.alternativeDone(position)) {
+        writeTrade(position);
+        a.shadows = a.shadows.filter(other => other !== position);
+      }
+    }
+    if (a.position) {
+      let warning = '';
+      if (isNew(a.position)) {
+        const count = a.position.legs.filter(leg => !leg.exit).length;
+        Execution.advance(a.position, row, ticks, current.limits);
+        warning = liquidity(a.position, row, count - a.position.legs.filter(leg => !leg.exit).length, '盤中出場');
+      } else E.settle(a.position, row);
+      if (commitTrade()) notice('ATM 已全數出場，練習紀錄已保存。' + warning);
+      else if (warning) notice(warning.trim());
+    }
+    if (stopAtOpen) { conclude(false); return; }
+    if (a.index + 1 === current.rows.length) {
+      liquidateAtClose(true);
+      stop();
+      notice('已播到最後一根。可以記錄觀望或完成回合。');
+    }
+    save();
+    renderPractice();
+  }
+
+  function changeToolbar(event) {
+    if (readOnly) return;
+    const { id, value } = event.target;
+    const s = settings();
+    if (['periodA', 'periodB', 'speed'].includes(id)) {
+      s[id] = Number(value);
+      if (id === 'periodA') chartOffsets.A = 0;
+      if (id === 'periodB') chartOffsets.B = 0;
+    } else if (id === 'symbol' || id === 'market') {
+      if (running()) return;
+      const symbol = id === 'symbol' ? value :
+        Object.keys(E.products).find(code => E.marketOf(code) === value && available(code).length) ??
+        Object.keys(E.products).find(code => E.marketOf(code) === value);
+      if (!symbol) { syncToolbar(); return; }
+      s.atmBook = { ...s.atmBook, [s.symbol]: s.atm };
+      s.symbol = symbol;
+      s.atm = s.atmBook[symbol] || E.defaultATM(symbol);
+      s.start = E.isStock(symbol) ? 'stock' : symbol === 'TX' ? 'day' : 'us';
+      state.active = null;
+    } else if (id === 'fixed' && !value) {
+      syncToolbar();
+      notice('請輸入有效的台北時間。', true);
+      return;
+    } else {
+      s[id] = value;
+    }
+    if (id === 'speed' && timer) {
+      stop();
+      startPlayback();
+    }
+    save();
+    syncToolbar();
+    renderPractice();
+  }
+
+  function labeled(label, input) {
+    const el = node('label', label);
+    el.append(input);
+    return el;
+  }
+
+  function numberInput(id, value, min, max, stepValue) {
+    const input = node('input');
+    input.id = id;
+    input.type = 'number';
+    input.required = true;
+    input.value = value;
+    input.min = min;
+    input.step = stepValue;
+    if (max !== undefined) input.max = max;
+    return input;
+  }
+
+  function readLegs() {
+    return [...$('legFields').querySelectorAll('.leg-row')].map(row => ({
+      stop: row.querySelector('[data-stop]').value,
+      target: row.querySelector('[data-target]').value,
+    }));
+  }
+
+  function legForm(legs) {
+    const unit = E.unitOf(settings().symbol);
+    $('legFields').replaceChildren(...legs.map((leg, i) => {
+      const row = node('div', undefined, 'leg-row');
+      const stop = numberInput('stop' + i, leg.stop, 0, undefined, 'any');
+      const target = numberInput('target' + i, leg.target, 0, undefined, 'any');
+      stop.dataset.stop = '';
+      target.dataset.target = '';
+      const remove = node('button', '移除');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', `移除第 ${i + 1} ${unit}`);
+      remove.disabled = legs.length <= 1;
+      remove.addEventListener('click', () => legForm(readLegs().filter((_, index) => index !== i)));
+      row.append(node('strong', `第 ${i + 1} ${unit}`), labeled('停損', stop), labeled('停利', target), remove);
+      return row;
+    }));
+    $('addLeg').disabled = legs.length >= 12;
+  }
+
+  function syncForms() {
+    const s = settings();
+    const product = E.products[s.symbol];
+    const stock = E.isStock(s.symbol);
+    $('csvSymbol').value = s.symbol;
+    $('colors').value = s.redUp ? 'red' : 'green';
+    $('exchangeClock').checked = s.exchangeClock;
+    $('methods').value = s.methods.join('\n');
+    $('indicatorFields').replaceChildren(...Object.entries(E.indicators).map(([key, spec]) => {
+      const row = node('div', undefined, 'indicator-row');
+      const check = node('input');
+      check.id = 'on-' + key;
+      check.type = 'checkbox';
+      check.checked = s.overlays[key].on;
+      const label = node('label', undefined, 'check');
+      label.append(check, spec.label);
+      row.append(label);
+      if (spec.period) row.append(labeled('週期', numberInput('n-' + key, s.overlays[key].period, 1, 200, 1)));
+      if (key === 'bb') row.append(labeled('標準差倍數', numberInput('bbSigma', s.overlays.bb.sigma, .1, 10, .1)));
+      if (key === 'vwap') {
+        const source = node('select');
+        source.id = 'vwapSource';
+        source.append(new Option('分 K 典型價 HLC3', 'typical'), new Option('分 K 收盤價', 'close'));
+        source.value = s.overlays.vwap.source || 'typical';
+        row.append(labeled('計價基礎', source));
+        const start = node('select');
+        start.id = 'vwapStart';
+        start.append(new Option('各盤開盤', 'session'), new Option('主要開盤（美股 09:30／台指 08:45／台股 09:00）', 'main'));
+        start.value = s.overlays.vwap.start || 'session';
+        row.append(labeled('起算時間', start));
+      }
+      return row;
+    }));
+    $('atmUnit').value = s.atm.unit;
+    $('atmUnit').querySelector('[value="points"]').textContent = stock ? '每股價差（元）' : '點數';
+    $('atmUnitLabel').textContent = stock ? '每張計算單位' : '每口計算單位';
+    $('autoBELabel').textContent = `第 1 ${E.unitOf(s.symbol)}停利後，其餘移到保本`;
+    $('addLeg').textContent = `新增一${E.unitOf(s.symbol)}`;
+    $('autoBE').checked = s.atm.be;
+    $('atmAuto').checked = Boolean(s.atm.auto);
+    $('costFloor').value = s.atm.costFloor ?? 0;
+    $('winRateWarning').value = s.winRateWarning;
+    $('capitalTWD').value = s.capital.TWD;
+    $('capitalUSD').value = s.capital.USD;
+    $('capitalSTOCK').value = s.capital.STOCK;
+    const rules = E.executionRules(s, s.symbol);
+    $('slippage').value = rules.slippage;
+    $('fee').value = rules.fee;
+    $('feeFutures').hidden = $('fee').disabled = stock;
+    $('feeStock').hidden = $('feeDiscount').disabled = !stock;
+    $('minimumFeeStock').hidden = $('minimumFee').disabled = !stock;
+    $('minimumFee').value = rules.minimumFee ?? 0;
+    $('feeDiscount').value = (rules.feeDiscount ?? 1) * 10;
+    $('marginFutures').hidden = $('marginPerContract').disabled = stock;
+    $('marginPerContract').value = s.marginBook[s.symbol] || '';
+    $('profitTouch').checked = rules.touch;
+    $('atmProduct').textContent = stock ? `${s.symbol} · ${product.label} · 每張 1,000 股` :
+      `${s.symbol} · 每點 ${shortMoney(product.point)} ${product.currency} · 最小跳動 ${product.tick}`;
+    legForm(s.atm.legs);
+    $('backupImport').disabled = readOnly || running();
+    $('marketImport').disabled = readOnly || running();
+    if (readOnly) {
+      for (const input of document.querySelectorAll('#preferences :is(input,select,textarea,button), #atmForm :is(input,select,button), #capitalForm :is(input,button)')) {
+        input.disabled = true;
+      }
+    }
+  }
+
+  function savePreferences(event) {
+    event.preventDefault();
+    const next = { ...settings(), redUp: $('colors').value === 'red', exchangeClock: $('exchangeClock').checked,
+      winRateWarning: Number($('winRateWarning').value),
+      methods: [...new Set($('methods').value.split(/\r?\n/).map(item => item.trim()).filter(Boolean))],
+      overlays: Object.fromEntries(Object.keys(E.indicators).map(key => [key, {
+        on: $('on-' + key).checked, ...($('n-' + key) ? { period: Number($('n-' + key).value) } : {}),
+        ...(key === 'bb' ? { sigma: Number($('bbSigma').value) } : {}),
+        ...(key === 'vwap' ? { source: $('vwapSource').value, start: $('vwapStart').value } : {}),
+      }])) };
+    updateSettings(next, '已儲存顯示、指標、進場方式與警告門檻。');
+  }
+
+  function saveATM(event) {
+    event.preventDefault();
+    const atm = { unit: $('atmUnit').value, be: $('autoBE').checked, auto: $('atmAuto').checked,
+      costFloor: Number($('costFloor').value),
+      legs: readLegs().map(leg => ({ stop: Number(leg.stop), target: Number(leg.target) })) };
+    const symbol = settings().symbol;
+    const rules = { slippage: Number($('slippage').value), fee: Number($('fee').value), touch: $('profitTouch').checked };
+    if (E.isStock(symbol)) {
+      rules.feeDiscount = Number($('feeDiscount').value) / 10;
+      rules.minimumFee = Number($('minimumFee').value);
+    }
+    updateSettings({ ...settings(), atm, atmBook: { ...settings().atmBook, [symbol]: atm },
+      marginBook: { ...settings().marginBook, [symbol]: Number($('marginPerContract').value) },
+      executionBook: { ...settings().executionBook, [symbol]: rules } }, '已儲存 ATM 與成交成本。');
+  }
+
+  function saveCapital(event) {
+    event.preventDefault();
+    const capital = {
+      TWD: Number($('capitalTWD').value),
+      USD: Number($('capitalUSD').value),
+      STOCK: Number($('capitalSTOCK').value),
+    };
+    updateSettings({ ...settings(), capital }, '台股及期貨的期初本金已儲存。');
+  }
+
+  function updateSettings(next, message) {
+    if (readOnly) return;
+    try {
+      E.checkedSettings(next);
+      state.settings = next;
+      save();
+      methods();
+      notice(message);
+    } catch (error) {
+      notice(error.message, true);
+    }
+  }
+
+  function distributions(pairs) {
+    const counts = new Map();
+    for (const key of pairs) counts.set(key, 1 + (counts.get(key) || 0));
+    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-TW'));
+  }
+
+  function card(title, pairs, empty = '尚無可分析資料') {
+    const article = node('article', undefined, 'review-card panel');
+    article.append(node('h3', title));
+    if (!pairs.length) {
+      article.append(node('p', empty, 'muted'));
+      return article;
+    }
+    const max = Math.max(1, ...pairs.map(row => row[1]));
+    const list = node('ul');
+    for (const [label, amount] of pairs) {
+      const item = node('li');
+      const bar = node('i');
+      bar.setAttribute('aria-hidden', 'true');
+      bar.style.width = `${amount / max * 100}%`;
+      item.append(node('span', label), node('strong', num(amount)), bar);
+      list.append(item);
+    }
+    article.append(list);
+    return article;
+  }
+
+  function renderReview() {
+    const symbol = $('reviewSymbol').value;
+    const records = state.records.filter(r => !symbol || r.symbol === symbol);
+    const formal = records.filter(E.isFormal);
+    const trades = formal.filter(r => r.type === 'trade');
+    const manual = trades.filter(r => r.legs.some(l => l.exit?.reason === 'manual')).length;
+    const planned = trades.filter(r => r.legs.every(l => ['stop', 'target', 'breakeven'].includes(l.exit?.reason))).length;
+    const targets = (symbol ? [symbol] : Object.keys(E.products)).map(item => {
+      const n = trades.filter(r => r.symbol === item).length;
+      const o = formal.filter(r => r.symbol === item && r.type === 'observe').length;
+      return `${item} 出手 ${num(n)}／100 · 觀望 ${num(o)}${n < 100 ? ' · 樣本不足' : ''}`;
+    });
+    $('sample').textContent = targets.join(' ｜ ') + (records.length > formal.length ?
+      ` ｜ 試用紀錄 ${num(records.length - formal.length)} 筆` : '');
+    const stopWords = new Set(['這個', '因為', '所以', '看到', '沒有', '目前', '已經', '可以', '一個', '我的', '我們']);
+    const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('zh-Hant-TW', { granularity: 'word' }) : null;
+    const tokens = r => [...new Set((segmenter ?
+      [...segmenter.segment(r.reason)].filter(word => word.isWordLike).map(word => word.segment.toLowerCase()) :
+      (r.reason.toLowerCase().match(/[\p{L}]{2,}/gu) || []))
+      .filter(word => word.length > 1 && /\p{L}/u.test(word) && !stopWords.has(word)))];
+    const pct = n => trades.length ? `${(100 * n / trades.length).toFixed(0)}%` : '—';
+    const empty = '完成一筆交易後顯示。';
+    const hours = distributions(trades.map(r => r.time.slice(0, 2) + ':00')).sort((a, b) => a[0].localeCompare(b[0]));
+    const market = trades.flatMap(r => Object.entries(r.market).map(([key, value]) =>
+      `${r.period}K ${key} ${value} · ${action(r)}`));
+    $('reviewCards').replaceChildren(
+      card('進場方式分布', distributions(trades.map(r => r.method)), empty),
+      card('進場時段 · 台北', hours, empty),
+      card('理由關鍵詞 · 出手與觀望', distributions(formal.flatMap(tokens)).slice(0, 12)),
+      card('依 ATM 出場 · 逐筆', trades.length ? [
+        [`全部依計畫 ${pct(planned)}`, planned],
+        [`至少一${E.isStock(symbol) ? '張' : '口'}手動 ${pct(manual)}`, manual],
+        [`其餘含收盤或未平 ${pct(trades.length - planned - manual)}`, trades.length - planned - manual],
+      ] : [], empty),
+      card('實際出場 · 按成交單位', distributions(trades.flatMap(r => r.legs.map(l => E.exitLabels[l.exit?.reason] || '未平'))), empty),
+      card('進場時的主圖趨勢／指標', distributions(market), empty),
+    );
+    const pnl = [node('p', '僅有分 K 時，先停損與先停利是兩種同根順序假設。先停利路徑可能在背景繼續，收益高低依後續行情。提前結束時，兩種持倉都按下一筆可用行情處理。', 'muted')];
+    for (const code of [...new Set(trades.map(r => r.symbol))]) {
+      const subset = trades.filter(r => r.symbol === code);
+      const gross = subset.reduce((sum, record) => sum + (record.gross ?? record.realizedGross ?? 0), 0);
+      const net = subset.reduce((sum, record) => sum + (record.net ?? record.realizedNet ?? 0), 0);
+      const costs = subset.reduce((sum, record) => sum + (record.cost || 0), 0);
+      pnl.push(node('p', `${code} · 毛損益 ${shortMoney(gross)} · 已實現淨損益 ${shortMoney(net)} · 費稅 ${shortMoney(costs)} ${E.products[code].currency}`));
+      for (const version of E.riskVersions) {
+        const cohort = subset.filter(r => E.recordRiskVersion(r) === version);
+        if (!cohort.length) continue;
+        for (const name of [null, ...new Set(cohort.map(r => r.method))]) {
+          const group = name ? cohort.filter(r => r.method === name) : cohort;
+          const result = E.expectancy(group);
+          const repeated = group.filter(r => r.drawNumber > 1 || r.crossRevealed || r.warmupRevealed).length;
+          const ambiguous = group.filter(r => r.ambiguous).length;
+          const closed = E.expectancy(group, false);
+          const marked = result.n - closed.n;
+          const label = `${version} · ${name || '全部方式'}` +
+            (group.some(r => E.isStock(r.symbol) ? !(r.rules?.feeDiscount > 0 || r.fee > 0) : !(r.rules?.fee > 0 || r.fee > 0)) ? ' · 未含手續費' : '');
+          pnl.push(node('p', result.n ? `${label} · ${result.n} 筆（含鎖死估值 ${marked} 筆） · 順序不明 ${ambiguous} · 重複抽樣 ${repeated} · ` +
+            `先停損 ${shortMoney(result.conservative.mean)}R／勝率 ${Math.round(result.conservative.win * 100)}% · ` +
+            `先停利 ${shortMoney(result.optimistic.mean)}R／勝率 ${Math.round(result.optimistic.win * 100)}%` :
+            `${label} · 尚無可計算期望值的完整成交。`));
+          if (marked) pnl.push(node('p', closed.n
+            ? `僅已平倉 ${closed.n} 筆 · 先停損 ${shortMoney(closed.conservative.mean)}R · 先停利 ${shortMoney(closed.optimistic.mean)}R`
+            : '僅已平倉樣本 0 筆。', 'muted'));
+        }
+      }
+    }
+    if (!trades.length) pnl.push(node('p', empty));
+    $('pnl').replaceChildren(...pnl);
+    const completedRounds = state.rounds.filter(r => r.ended && (!symbol || r.symbol === symbol)).reverse();
+    $('roundRecords').replaceChildren(...(completedRounds.length ? completedRounds.map(r => tableRow([
+      r.day, `${r.symbol} · ${r.section}`, (r.drawNumber > 1 ? `第 ${r.drawNumber} 次（重複）` : '商品首抽') +
+        (r.crossRevealed ? ' · 其他商品已揭露' : '') + (r.warmupRevealed ? ' · 曾在暖機圖出現' : ''),
+      num(r.played), num(r.trades), (r.interrupted ? '中斷' : r.early ? '提前結束' : '播放結束') +
+        distributions((r.cancelledEntries || []).map(order => order.outcome || '取消委託'))
+          .map(([outcome, orders]) => ` · ${outcome} ${num(orders)} 筆`).join(''),
+    ])) : [tableRow(['—', '—', '—', '—', '—', '尚無結束回合'])]));
+    $('records').replaceChildren(...(records.length ? records.slice().reverse().map(r => {
+      const row = tableRow([r.day || '回合未揭露', `${r.symbol} · ${r.time}`, action(r),
+        r.type === 'trade' ? `${r.method} · ${r.reason}` : r.reason,
+        r.legs?.map(l => l.exit ? `${E.exitLabels[l.exit.reason]} ${l.exit.time}` : r.mark ? '鎖死未平倉' : '未平').join('／') || '—',
+        [E.scenarioR(r), ...(r.ambiguous && r.alternate ? [E.scenarioR(r.alternate)] : [])]
+          .map(value => Number.isFinite(value) ? shortMoney(value) : '—').join('／'),
+      ]);
+      if (r.ambiguous) row.children[4].append(' · 順序不明');
+      if (r.mark || r.alternate?.mark) row.lastChild.append(' · 含鎖死估值');
+      if (!E.isFormal(r)) row.children[2].append(' · 試用');
+      if (r.drawNumber > 1 || r.crossRevealed) row.children[0].append(r.crossRevealed ? ' · 其他商品已揭露' : ' · 重複');
+      if (r.warmupRevealed) row.children[0].append(' · 曾在暖機圖出現');
+      return row;
+    }) : [tableRow(['—', '—', '—', '尚無練習紀錄', '—', '—'])]));
+  }
+
+  const reportValue = value => Number.isFinite(value) ? shortMoney(value) : '—';
+  const pointsFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 6 });
+  const reportPoints = value => Number.isFinite(value) ? pointsFormat.format(value) : '—';
+  const percent = value => Number.isFinite(value) ? shortMoney(value * 100) + '%' : '—';
+  const timePrecision = {
+    tick: '（逐筆秒數）', open: '（分 K 開盤）', minute: '（分鐘估計）',
+    close: '（分 K 收盤）', mark: '（收盤估值）', auction: '（收盤集合競價）',
+  };
+  const taipeiReportTime = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  });
+
+  function reportTime(value, reveal, fallback = '—') {
+    const instant = Date.parse(value ?? '');
+    if (!Number.isFinite(instant)) return fallback;
+    const local = taipeiReportTime.format(instant);
+    return reveal ? local : local.slice(-8);
+  }
+
+  function performanceReport() {
+    return Performance.build(state.records, settings().capital, {
+      symbol: $('performanceSymbol').value, method: $('performanceMethod').value,
+      currency: $('performanceCurrency').value, market: $('performanceMarket').value, version: performanceVersions,
+    });
+  }
+
+  function paintEquity(canvas, account) {
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    if (!width || !height) return;
+    const scale = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    const balances = account.curve.map(point => point.balance);
+    const low = balances.reduce((value, balance) => Math.min(value, balance), account.capital);
+    const high = balances.reduce((value, balance) => Math.max(value, balance), account.capital);
+    const padding = Math.max(1, (high - low) * 0.12);
+    const y = balance => 8 + (high + padding - balance) / (high - low + 2 * padding) * (height - 16);
+    const x = i => 6 + i * (width - 12) / (balances.length - 1 || 1);
+    ctx.strokeStyle = '#465a4d';
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath();
+    ctx.moveTo(0, y(account.capital));
+    ctx.lineTo(width, y(account.capital));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = account.total >= 0 ? '#aeda78' : '#ff9a91';
+    ctx.beginPath();
+    ctx.moveTo(x(0), y(balances[0]));
+    for (let i = 1; i < balances.length; i++) ctx.lineTo(x(i), y(balances[i]));
+    ctx.stroke();
+    ctx.fillStyle = '#ffd178';
+    account.curve.forEach((point, i) => {
+      if (point.estimated) ctx.fillRect(x(i) - 3, y(point.balance) - 3, 6, 6);
+    });
+  }
+
+  function accountCard(group, account) {
+    const { accountKey, currency, capital, balance, total, returnRate, estimatedCount } = account;
+    const card = node('article', undefined, 'panel performance-account');
+    card.dataset.account = accountKey;
+    const metrics = group.net.money;
+    const gross = group.gross.money;
+    const { dayCount, repeatedCount, crossRepeatedCount, unknownCrossCount, warmupCount, unknownWarmupCount,
+      firstDraw, firstDrawDayCount } = group.sampling;
+    const versions = node('select');
+    versions.append(new Option('自動選樣本最多的規則', ''), ...E.riskVersions
+      .filter(version => E.stockRiskVersions.includes(version) === (accountKey === 'STOCK'))
+      .map(version => new Option(version, version)));
+    versions.value = performanceVersions[accountKey] ?? '';
+    versions.addEventListener('change', () => {
+      performanceVersions[accountKey] = versions.value;
+      renderPerformance();
+      $('performanceAccounts').querySelector(`[data-account="${accountKey}"] select`)?.focus();
+    });
+    const value = node('strong', Number.isFinite(metrics.expectancy) ?
+      reportValue(metrics.expectancy) + ' ' + currency : '—', 'expectancy-number');
+    value.dataset.expense = String(metrics.expectancy < 0);
+    card.append(node('h3', E.accountLabels[accountKey]), labeled('統計停損規則', versions),
+      node('p', (group.version ? `使用 ${group.version}` : '尚無適用規則紀錄') +
+        (group.otherRuleCount ? ` · 另有 ${group.otherRuleCount} 筆其他規則紀錄未計入` : ''), 'muted'),
+      node('p', '每筆淨期望值' + (group.missingFeeCount ? ` · ${group.missingFeeCount} 筆未含手續費` : ''), 'muted'), value,
+      node('p', '扣費稅前（已含滑價） ' + reportValue(gross.expectancy) + ' ' + currency +
+        ' · 勝 ' + metrics.wins + '／敗 ' + metrics.losses + '／平 ' + metrics.flats),
+      node('p', '樣本滑價成本 ' + reportValue(group.slippageCost) + ' ' + currency +
+        (group.slippageKnownCount < metrics.n ? `（${group.slippageKnownCount} 筆有紀錄）` : ''), 'muted'),
+      node('p', metrics.n ? percent(metrics.winRate) + ' × ' + reportValue(metrics.avgWin ?? 0) + ' − ' +
+        percent(metrics.lossRate) + ' × ' + reportValue(metrics.avgLoss ?? 0) + ' ＝ ' +
+        reportValue(metrics.expectancy) + ' ' + currency : '完成一筆正式練習後顯示。', 'muted'),
+      node('p', metrics.n + ' 筆' + (metrics.n < 100 ? ' · 樣本不足' : '') +
+        (group.estimatedCount ? ' · 含鎖死估值 ' + group.estimatedCount + ' 筆' : ''), 'muted'));
+    if (metrics.n) {
+      const outcome = metrics.expectancy > 0 ? '賺' : metrics.expectancy < 0 ? '賠' : '損益';
+      const threshold = metrics.breakEvenIncludingFlats;
+      const interpretation = `平均每做一筆${outcome} ${reportValue(Math.abs(metrics.expectancy))} ${currency}。`;
+      card.append(node('p', interpretation + (threshold == null ? '' :
+        ` 以目前的盈虧比與平手比例，勝率要超過 ${percent(threshold)} 才會有正期望值。`)));
+      card.append(node('p', `已揭露 ${dayCount} 個交易日、重複抽樣 ${repeatedCount} 筆` +
+        (crossRepeatedCount ? `（跨商品 ${crossRepeatedCount} 筆）` : '') +
+        ` · 只算首次抽到 ${firstDraw.net.money.n} 筆（來自 ${firstDrawDayCount} 個交易日），淨期望值 ${reportValue(firstDraw.net.money.expectancy)} ${currency}`, 'muted'));
+      if (unknownCrossCount) card.append(node('p', `另有 ${unknownCrossCount} 筆首抽缺跨商品揭露資料`, 'muted'));
+      if (warmupCount) card.append(node('p', `其中 ${warmupCount} 筆曾在暖機圖出現`, 'muted'));
+      if (unknownWarmupCount) card.append(node('p', `另有 ${unknownWarmupCount} 筆首抽的暖機曝光未知`, 'muted'));
+    }
+    if (accountKey === 'USD') card.append(node('p', '不同商品可能為同一天，合計樣本可能受同日走勢影響。', 'muted'));
+    if (accountKey === 'STOCK' && group.net.returns?.n) {
+      card.append(node('p', `每筆平均淨報酬率 ${percent(group.net.returns.expectancy)}`));
+    }
+    if (group.ambiguousCount && group.alternate.net.money.n) {
+      card.append(node('p', '同 ' + group.alternate.net.money.n + ' 筆的順序對照 · 先停損 ' +
+        reportValue(group.paired.net.money.expectancy) + '／先停利 ' + reportValue(group.alternate.net.money.expectancy) +
+        ' ' + currency + ' 每筆', 'muted'));
+    }
+    const canvas = node('canvas', undefined, 'equity-curve');
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', currency + ' 權益曲線，期初 ' + reportValue(capital) + '，期末 ' +
+      reportValue(balance) + '，含鎖死估值 ' + estimatedCount + ' 筆');
+    card.append(node('p', '整體帳戶 · 期初 ' + reportValue(capital) + ' · 期末 ' + reportValue(balance)),
+      node('p', '淨損益 ' + reportValue(total) + ' ' + currency + ' · 報酬率 ' + percent(returnRate), 'muted'),
+      canvas, node('p', '虛線為期初本金' + (estimatedCount ? '，黃色點為鎖死估值' : '') + '。', 'muted'));
+    return { card, canvas, account };
+  }
+
+  function reportGroupName(group) {
+    return group.symbol ? group.symbol + (group.method ? ' · ' + group.method : '') : E.accountLabels[group.accountKey] + ' 合計';
+  }
+
+  function renderPerformance() {
+    const availableMethods = new Set(state.records.filter(r => r.type === 'trade').map(r => r.method));
+    const select = $('performanceMethod');
+    const selectedMethod = select.value;
+    select.replaceChildren(new Option('全部方式', ''), ...[...availableMethods].sort()
+      .map(name => new Option(name, name)));
+    select.value = availableMethods.has(selectedMethod) ? selectedMethod : '';
+    const currency = $('performanceCurrency').value;
+    const market = $('performanceMarket').value;
+    const product = $('performanceSymbol');
+    for (const option of product.options) {
+      option.disabled = Boolean(option.value && ((currency && E.products[option.value].currency !== currency) ||
+        (market && E.marketOf(option.value) !== market)));
+    }
+    if (product.selectedOptions[0]?.disabled) product.value = '';
+
+    const report = performanceReport();
+    $('performanceVersionLabel').textContent = '各帳戶的期望值按所選規則版本計算，權益依該帳戶的正式入帳紀錄。';
+    const accounts = report.groups.filter(group => group.kind === 'currency')
+      .map(group => accountCard(group, report.accounts[group.accountKey]));
+    $('performanceAccounts').replaceChildren(...accounts.map(item => item.card));
+    requestAnimationFrame(() => accounts.forEach(({ canvas, account }) => paintEquity(canvas, account)));
+
+    const metrics = [];
+    const extremes = [];
+    for (const group of report.groups) {
+      const label = reportGroupName(group);
+      const stock = group.market === 'stock';
+      const unitLabel = stock ? '張' : '口';
+      for (const [basis, name] of [['gross', '毛'], ['net', '淨']]) {
+        for (const [unit, unitName] of [['money', group.currency], ['points', stock ? '元' : '點'], ['returns', '報酬率']]) {
+          for (const [stats, perContract] of [[group[basis], false], [group.perContract[basis], true]]) {
+            const stat = stats[unit];
+            if (!stat) continue;
+            const format = unit === 'returns' ? percent : unit === 'points' ? reportPoints : reportValue;
+            const trades = group.net.money.n;
+            const sample = perContract ? `${stat.n} ${unitLabel}／${trades} 筆` : `${stat.n} 筆`;
+            const feeNotice = basis === 'net' && group.missingFeeCount ? ' · 未含手續費' : '';
+            metrics.push(tableRow([label, `每${perContract ? unitLabel : '筆'} · ${name} · ${unitName}${feeNotice}`,
+              sample + (trades < 100 ? ' · 樣本不足' : ''),
+              stat.wins + '／' + stat.losses + '／' + stat.flats, percent(stat.winRate),
+              format(stat.avgWin), format(stat.avgLoss), reportValue(stat.payoff),
+              percent(stat.breakEvenIncludingFlats), format(stat.expectancy), unit === 'returns' ? '—' : format(stat.total)]));
+          }
+        }
+      }
+      const r = group.rExpectancy;
+      if (r.n) {
+        const feeNotice = group.missingFeeCount ? ' · 未含手續費' : '';
+        const line = tableRow([`${label} · 淨 R 期望值 · ${r.n} 筆 · 先停損 ${reportValue(r.conservative.mean)}R／先停利 ${reportValue(r.optimistic.mean)}R${feeNotice}`]);
+        line.firstChild.colSpan = 11;
+        metrics.push(line);
+      }
+      const { mae, mfe, giveback, winningGiveback, n } = group.excursions;
+      extremes.push(tableRow([label, group.currency, n, reportValue(mae.averageMoney), reportValue(mae.maxMoney),
+        reportValue(mfe.averageMoney), reportValue(mfe.maxMoney), reportValue(giveback.averageMoney),
+        reportValue(winningGiveback.averageMoney)]));
+      if (group.symbol) extremes.push(tableRow([label, stock ? '每張等效價差（元）' : '每口等效價格點', n, reportPoints(mae.averagePoints), reportPoints(mae.maxPoints),
+        reportPoints(mfe.averagePoints), reportPoints(mfe.maxPoints), reportPoints(giveback.averagePoints),
+        reportPoints(winningGiveback.averagePoints)]));
+    }
+    $('performanceGroups').replaceChildren(...metrics);
+    $('performanceExcursions').replaceChildren(...extremes);
+
+    const rows = report.rows.slice().reverse().map(row => {
+      const r = row.record;
+      const revealed = Boolean(r.day);
+      const stock = row.market === 'stock';
+      const unit = E.unitOf(r.symbol);
+      const describe = (kind, value, unit) => {
+        if (!value) return kind + ' —';
+        return kind + ' ' + reportPoints(value.points) + ' ' + unit + ' @ ' + reportTime(value.at, revealed) + (timePrecision[value.precision] ?? '') + ' · ' +
+          reportValue(value.money) + ' ' + row.currency + ' @ ' +
+          reportTime(value.moneyAt, revealed) + (timePrecision[value.moneyPrecision] ?? '');
+      };
+      const fill = (price, at, precision, fallback = '—') =>
+        reportValue(price) + ' @ ' + reportTime(at, revealed, fallback) + (timePrecision[precision] ?? '');
+      const detail = node('details');
+      detail.append(node('summary', '展開分' + unit));
+      for (const [index, leg] of row.legs.entries()) {
+        const block = node('div', undefined, 'report-leg');
+        block.append(node('strong', '第 ' + (index + 1) + ' ' + unit + ' · ' + leg.reason),
+          node('p', '進 ' + fill(leg.entry, leg.entryAt, leg.entryPrecision, r.time) +
+            ' · 出 ' + fill(leg.exitPrice, leg.exitAt, leg.exitPrecision, leg.exitTime || '—')),
+          node('p', (stock ? '毛／淨價差（元） ' : '毛／淨點數 ') + reportPoints(leg.grossPoints) + '／' + reportPoints(leg.netPoints) +
+            ' · 毛／淨金額 ' + reportValue(leg.gross) + '／' + reportValue(leg.net) + ' ' + row.currency +
+            ' · 滑價成本 ' + reportValue(leg.slippageCost)),
+          node('p', describe('MAE', leg.excursions?.mae, stock ? '元' : '價格點')),
+          node('p', describe('MFE', leg.excursions?.mfe, stock ? '元' : '價格點')));
+        if (stock) block.append(node('p', `毛／淨報酬率 ${percent(leg.grossReturn)}／${percent(leg.netReturn)}`));
+        detail.append(block);
+      }
+      const status = E.isFormal(r) ? (row.estimated ? ' · 含鎖死估值' : '') : ' · 試用';
+      const line = tableRow([r.symbol + ' · ' + action(r) + status + (r.ambiguous ? ' · 順序不明' : ''),
+        [r.method, r.reason, row.version].filter(Boolean).join(' · '),
+        `${row.legs.length} ${unit}`, fill(r.entry, r.entryAt, row.entryPrecision, r.time),
+        fill(row.exitPrice, row.exitAt, row.exitPrecision) + ' · ' +
+          [...new Set(row.legs.map(leg => leg.reason))].join('／') +
+          (r.closeData === 'last-bar' ? ' · 資料尾端，缺收盤撮合' : '') +
+          (r.mark?.uncoveredShort || r.alternate?.mark?.uncoveredShort ? ' · 未含借券與強制回補費用' : ''),
+        reportPoints(row.grossPoints) + '／' + reportPoints(row.netPoints) + (stock ? ' 元' : ' 點'),
+        reportValue(row.gross) + '／' + reportValue(row.net) + ' ' + row.currency + ' · 滑價成本 ' + reportValue(row.slippageCost) +
+          (stock ? ` · ${percent(row.grossReturn)}／${percent(row.netReturn)}` : ''),
+        reportValue(row.balance), '']);
+      const basis = stock ? '元' : row.excursionBasis === 'trade-gross' ? '每口等效價格點' : '價格點';
+      line.lastChild.append(node('p', describe('MAE', row.excursions?.mae, basis)),
+        node('p', describe('MFE', row.excursions?.mfe, basis)), detail);
+      if (row.excursions && row.excursionBasis !== 'trade-gross') {
+        line.lastChild.append(node('p', '舊版持有部位浮動極值', 'muted'));
+      }
+      if (r.ambiguous && row.alternate?.settled) {
+        line.lastChild.append(node('p', `先停利對照 · 淨損益 ${reportValue(row.alternate.net)} ${row.currency}`, 'muted'));
+      }
+      return line;
+    });
+    $('performanceTrades').replaceChildren(...(rows.length ? rows :
+      [tableRow(['尚無操作紀錄', '—', '—', '—', '—', '—', '—', '—', '—'])]));
+  }
+
+  function downloadFile(format) {
+    const { settings } = state;
+    // 未揭露回合的匯出隱去足以反推交易日的明細。
+    const records = state.records.map(record => record.day ? record :
+      JSON.parse(JSON.stringify(record, (key, value) => {
+        if (key === 'bookedAt' && typeof value === 'string') return Date.parse(value);
+        return ['entryAt', 'exitAt', 'decisionAt', 'at', 'moneyAt'].includes(key) ? null : value;
+      })));
+    const rounds = state.rounds.filter(round => round.ended);
+    const content = format === 'csv' ? E.backupCSV(settings, records, rounds) :
+      JSON.stringify({ version: E.backupVersion, settings, records, rounds }, null, 2);
+    offerDownload(content, '手單練習室_備份', format);
+  }
+
+  function offerDownload(content, name, format) {
+    const url = URL.createObjectURL(new Blob([content], {
+      type: format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json',
+    }));
+    const link = node('a');
+    link.download = `${name}.${format}`;
+    link.href = url;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function importFile(event, type) {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file || readOnly) return;
+    if (running()) {
+      notice('請先結束目前回合再匯入。', true);
+      return;
+    }
+    const target = $('csvSymbol').value;
+    try {
+      if (file.size > 15 * 1024 * 1024) throw new Error('檔案超過 15 MB，請按日期分批匯入。');
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+      if (readOnly) return;
+      if (running()) throw new Error('請先結束目前回合再匯入。');
+      if (type === 'market') {
+        const sessions = E.candlesFromCSV(text, target);
+        const merged = new Map((custom[target] || []).map(s => [s.id, s]));
+        for (const s of sessions) {
+          merged.set(s.id, E.mergeCSVSession(merged.get(s.id), s));
+        }
+        custom = { ...custom, [target]: [...merged.values()] };
+        let stored = false;
+        try {
+          if (storage) {
+            storage.setItem(csvKey, JSON.stringify(custom));
+            stored = true;
+          }
+        } catch {
+          // 行情留在本次開啟的頁面，儲存空間不足時仍可使用。
+        }
+        updateCoverage();
+        renderCoverage();
+        notice(`已匯入 ${target} 的 ${sessions.length} 個時段。${stored ? '' : ' 瀏覽器未能保存行情，關頁後需重新匯入。'}`, !stored);
+      } else {
+        const parsed = E.readBackup(text, file.name.toLowerCase().endsWith('.csv') ? 'csv' : 'json', settings());
+        const before = state.records.length;
+        state = { settings: parsed.settings, records: E.mergeLedger(state.records, parsed.records),
+          rounds: E.mergeLedger(state.rounds, parsed.rounds), active: null };
+        save();
+        syncToolbar();
+        syncForms();
+        methods();
+        progress();
+        notice(`已還原設定並新增 ${state.records.length - before} 筆紀錄。`);
+      }
+    } catch (error) {
+      notice(`匯入失敗 · ${error.message}`, true);
+    }
+  }
+
+  for (const [symbol, spec] of Object.entries(E.products)) {
+    for (const id of ['csvSymbol', 'reviewSymbol', 'performanceSymbol']) {
+      $(id).append(new Option(E.isStock(symbol) ? `${symbol} · ${spec.label}` : symbol, symbol));
+    }
+  }
+  for (const period of E.periods) {
+    for (const id of ['periodA', 'periodB']) $(id).append(new Option(period + 'K', period));
+  }
+  for (const id of ['market', 'symbol', 'start', 'fixed', 'layout', 'periodA', 'periodB', 'speed']) {
+    $(id).addEventListener('change', changeToolbar);
+  }
+  document.querySelectorAll('[data-page]').forEach(button =>
+    button.addEventListener('click', () => show(button.dataset.page)));
+  $('draw').addEventListener('click', draw);
+  $('play').addEventListener('click', startPlayback);
+  $('pause').addEventListener('click', stop);
+  $('next').addEventListener('click', step);
+  $('finish').addEventListener('click', finishRound);
+  $('long').addEventListener('click', () => decision(1));
+  $('short').addEventListener('click', () => decision(-1));
+  $('observe').addEventListener('click', () => decision(0));
+  $('flatten').addEventListener('click', () => {
+    if (readOnly || !running() || atFinalBar() || !active().position || active().pending) return;
+    active().pending = { end: false };
+    notice('手動平倉已送出，等待下一根開盤。');
+    save();
+    renderPractice();
+  });
+  $('preferences').addEventListener('submit', savePreferences);
+  $('atmForm').addEventListener('submit', saveATM);
+  $('capitalForm').addEventListener('submit', saveCapital);
+  $('addLeg').addEventListener('click', () => {
+    const legs = readLegs();
+    legForm([...legs, { ...legs.at(-1) }]);
+  });
+  $('reviewSymbol').addEventListener('change', renderReview);
+  for (const id of ['performanceMarket', 'performanceCurrency', 'performanceSymbol', 'performanceMethod']) {
+    $(id).addEventListener('change', renderPerformance);
+  }
+  $('performanceExport').addEventListener('click', () =>
+    offerDownload(Performance.reportCSV(performanceReport()), '手單練習室_績效', 'csv'));
+  $('jsonExport').addEventListener('click', () => downloadFile('json'));
+  $('csvExport').addEventListener('click', () => downloadFile('csv'));
+  $('quickExport').addEventListener('click', () => downloadFile('csv'));
+  $('backupImport').addEventListener('click', () => $('backupFile').click());
+  $('marketImport').addEventListener('click', () => $('marketFile').click());
+  $('backupFile').addEventListener('change', event => importFile(event, 'backup'));
+  $('marketFile').addEventListener('change', event => importFile(event, 'market'));
+  window.addEventListener('storage', event => {
+    if (event.key !== E.storageKey || !storage || !event.newValue) return;
+    peerWrote(E.loadState(storage));
+  });
+  const observer = new ResizeObserver(scheduleCharts);
+  for (const slot of ['A', 'B']) {
+    const canvas = $('chart' + slot);
+    observer.observe(canvas);
+    const scroll = amount => {
+      const bars = chartData(slot === 'A' ? settings().periodA : settings().periodB)[0];
+      if (!bars.length) return false;
+      chartOffsets[slot] = Math.min(Math.max(0, bars.length - 12),
+        Math.max(0, chartOffsets[slot] + amount));
+      scheduleCharts();
+      return true;
+    };
+    canvas.addEventListener('wheel', event => {
+      const delta = event.deltaX || (event.shiftKey ? event.deltaY : 0);
+      if (delta && scroll(delta < 0 ? 12 : -12)) event.preventDefault();
+    }, { passive: false });
+    canvas.addEventListener('keydown', event => {
+      const amount = { ArrowLeft: 12, ArrowRight: -12, End: -Infinity }[event.key];
+      if (amount !== undefined && scroll(amount)) event.preventDefault();
+    });
+    canvas.addEventListener('pointermove', event => {
+      hovered[slot] = { x: event.offsetX, y: event.offsetY };
+      scheduleCharts();
+    });
+    canvas.addEventListener('pointerleave', () => {
+      delete hovered[slot];
+      scheduleCharts();
+    });
+  }
+
+  let invalidActive = false;
+  if (active()) {
+    const a = active();
+    const current = Object.hasOwn(E.products, a.symbol) ? session() : null;
+    if (current && a.cursor != null) a.index = current.rows.findIndex(row => row[0] === a.cursor);
+    const contractChanged = a.contract != null && a.contract !== current?.contract;
+    a.shadows ||= [];
+    if (!current || !latest() || contractChanged || a.symbol !== settings().symbol) {
+      if (a.position && isNew(a.position)) writeTrade(a.position);
+      for (const position of a.shadows) writeTrade(position);
+      state.active = null;
+      invalidActive = true;
+      persistenceIssue = '原回合行情已更新，已保留回合與尚未成交的紀錄。';
+    } else if (!a.ended && !round()) {
+      state.rounds.push({ id: a.id, symbol: a.symbol, day: current.day, section: current.section,
+        drawNumber: 1, played: 1, trades: Number(Boolean(a.position)), ended: false, revision: 1 });
+    }
+  }
+  if (E.interruptOrphanedRounds(state) || invalidActive) save();
+  updateCoverage();
+  syncToolbar();
+  methods();
+  renderPractice();
+  notice();
+})();
