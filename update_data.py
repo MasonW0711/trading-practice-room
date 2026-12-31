@@ -777,7 +777,8 @@ def main(argv=None):
     else:
         warnings, yahoo_download = download()
     stock_download_path = DATA / "stock_download.json"
-    status = {"changed": False, "fetch_ok": True, "pruned": {}, "html_bytes": 0, "failed_symbols": []}
+    status = {"changed": False, "fetch_ok": True, "pruned": {}, "html_bytes": 0, "failed_symbols": [],
+              "rewritten_stock_bars": 0}
     db_path = DATA / "market.sqlite3"
     before_db = file_digest(db_path)
     before_html = file_digest(HTML_OUTPUT)
@@ -796,8 +797,11 @@ def main(argv=None):
             stock_download = stock_data.download(RAW / "stocks", db, datetime.now(TAIPEI), atomic)
             atomic(stock_download_path, (json.dumps(stock_download, ensure_ascii=False, indent=2) + "\n").encode())
             warnings.extend(import_raw(db, tx_roll))
+            rewritten_stock_bars = 0
             if (RAW / "stocks").is_dir():
-                stock_data.import_stocks(db, RAW / "stocks")
+                rewritten_stock_bars = stock_data.import_stocks(db, RAW / "stocks") or 0
+            if rewritten_stock_bars:
+                warnings.append(f"台股開盤核對修正了 {rewritten_stock_bars} 根既有分鐘 K")
             pruned = prune(db, args.db_days)
             if pruned:
                 db.execute("VACUUM")
@@ -805,6 +809,7 @@ def main(argv=None):
             if stock_download_path.exists():
                 stock_download = json.loads(stock_download_path.read_text(encoding="utf-8"))
             pruned = {}
+            rewritten_stock_bars = 0
         after = fingerprint(db)
         warnings = list(dict.fromkeys(warnings))
         day_limit = args.html_days
@@ -844,6 +849,7 @@ def main(argv=None):
             fetch_ok=bool(fetch_ok),
             failed_symbols=failed,
             pruned=pruned,
+            rewritten_stock_bars=rewritten_stock_bars,
             html_bytes=len(html),
             html_sha256=after_html,
             database_sha256=after_db,
