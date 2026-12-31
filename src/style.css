@@ -248,11 +248,12 @@ canvas { width: 100%; height: clamp(260px, 42vh, 480px); display: block; backgro
 .buy:hover:not(:disabled) { color: #fff; background: #059669; border-color: #059669; }
 .sell { color: #fff; background: var(--down); border-color: var(--down); }
 .sell:hover:not(:disabled) { color: #fff; background: #dc2626; border-color: #dc2626; }
-#observe, #flatten, #moveBreakeven { grid-column: 1 / -1; min-height: 52px; }
+#observe, #flatten, #flattenOne, #moveBreakeven { grid-column: 1 / -1; min-height: 52px; }
 #flatten.flatten-all {
   color: #fff; background: #0f172a; border-color: #0f172a; font-size: 1.08rem;
 }
 #flatten.flatten-all:hover:not(:disabled) { color: #fff; background: #1e293b; border-color: #1e293b; }
+#flattenOne { font-size: 1.02rem; }
 .level-adjust {
   grid-column: 1 / -1; display: grid; gap: 8px; padding: 10px;
   border: 1px solid var(--border); border-radius: 12px; background: #fff;

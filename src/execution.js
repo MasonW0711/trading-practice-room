@@ -416,7 +416,18 @@ const Execution = (() => {
     }
   }
 
-  function flatten(position, row, reason, limits, atClose = false, openSecond = null) {
+  function flattenIndices(legs, price, quantity) {
+    const open = legs.map((leg, index) => ({ leg, index })).filter(item => !item.leg.exit);
+    if (quantity == null || quantity >= open.length) return open.map(item => item.index);
+    // 預設先平 ATM 目標距離目前報價最近的未平倉口／張。
+    return open.slice()
+      .sort((a, b) => Math.abs(a.leg.target - price) - Math.abs(b.leg.target - price) || a.index - b.index)
+      .slice(0, Math.max(0, quantity))
+      .map(item => item.index)
+      .sort((a, b) => a - b);
+  }
+
+  function flatten(position, row, reason, limits, atClose = false, openSecond = null, quantity = null) {
     const { product } = position;
     const stock = product.kind === 'stock';
     if (stock) limits = stockLimits(limits, product);
@@ -427,10 +438,15 @@ const Execution = (() => {
     const precision = atClose ? (row[6] === 'auction' ? 'auction' : 'close') : openSecond == null ? 'open' : 'tick';
     const side = -position.direction;
     const blocked = locked(price, side, limits);
+    // 指定口數時依主路徑 ATM 目標最近口選索引；全平時各分支各自平掉剩餘口。
+    const shared = quantity == null ? null : flattenIndices(position.legs, price, quantity);
     for (const branch of [position, position.alternate]) {
-      const open = branch.legs.filter(leg => !leg.exit);
+      const indices = shared ?? flattenIndices(branch.legs, price, null);
+      const open = indices.map(index => branch.legs[index]).filter(leg => leg && !leg.exit);
+      if (!open.length) continue;
       if (blocked) {
-        if (open.length && stock && position.rules.minimumFee > 0) branch.pendingFlatten = true;
+        if (open.length === branch.legs.filter(leg => !leg.exit).length &&
+            stock && position.rules.minimumFee > 0) branch.pendingFlatten = true;
         measureQuote(position, branch, price, at, precision, open.length);
         for (const leg of open) {
           measure(position, leg, price, at, precision, 1);

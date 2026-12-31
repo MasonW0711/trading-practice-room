@@ -438,10 +438,12 @@ const Engine = (() => {
     }
   }
 
-  function flatten(position, bar, reason) {
-    for (const leg of position.legs) {
-      if (!leg.exit) fill(position, leg, bar[4], reason, bar[0]);
-    }
+  function flatten(position, bar, reason, quantity = null) {
+    const open = position.legs.map((leg, index) => ({ leg, index })).filter(item => !item.leg.exit);
+    const selected = quantity == null || quantity >= open.length ? open : open.slice()
+      .sort((a, b) => Math.abs(a.leg.target - bar[4]) - Math.abs(b.leg.target - bar[4]) || a.index - b.index)
+      .slice(0, Math.max(0, quantity));
+    for (const { leg } of selected) fill(position, leg, bar[4], reason, bar[0]);
   }
 
   function csvRows(input) {

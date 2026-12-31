@@ -88,6 +88,25 @@ test('手動或收盤平倉只沖掉剩餘口數，保留先前成交與方向�
   }
 });
 
+test('舊版部位可先平 ATM 最近一口，剩餘口可再全平或打停損', () => {
+  const p = E.enter('TX', 1, bar(1, 100, 100, 100, 100), plan([leg(3, 2), leg(6, 8)]));
+  E.flatten(p, bar(2, 101, 101, 101, 101), 'manual', 1);
+  assert.equal(p.legs[0].exit.reason, 'manual');
+  assert.equal(p.legs[0].exit.price, 101);
+  assert.equal(p.legs[1].exit, null);
+  E.settle(p, bar(3, 100, 100, 93, 94));
+  assert.equal(p.legs[1].exit.reason, 'stop');
+  assert.deepEqual([p.legs[0].exit.money, p.legs[1].exit.money], [200, -1200]);
+
+  const stock = E.enter('2330', 1, bar(10, 500, 500, 500, 500), plan([leg(5, 3), leg(10, 20)]));
+  E.flatten(stock, bar(11, 502, 502, 502, 502), 'manual', 1);
+  assert.equal(stock.legs[0].exit.reason, 'manual');
+  assert.equal(stock.legs[1].exit, null);
+  E.flatten(stock, bar(12, 505, 505, 505, 505), 'manual');
+  assert.equal(stock.legs[1].exit.reason, 'manual');
+  assert.equal(E.unitOf('2330'), '張');
+});
+
 test('1、3、5、15、60 分 K 採同一已播前綴，合成 OHLCV 與時間錨點', () => {
   const rows = [
     bar(100, 10, 13, 9, 12, 2), bar(101, 12, 14, 11, 13, 3),

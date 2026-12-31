@@ -552,3 +552,39 @@ test('台股確認的收盤集合競價按該分鐘成交，日內回退採用�
   assert.equal(atAuction.legs[0].exit.precision, 'auction');
   assert.deepEqual([atFallback.legs[0].exit.price, atFallback.legs[0].exit.slippageTicks], [49.95, 2]);
 });
+
+test('兩口先平 ATM 最近一口再全平，費用與各口損益各自正確', () => {
+  const position = entry('NQ', 1, bar(m, 100, 100, 100, 100), atm([[2, 4], [5, 20]]), { slippage: 1, fee: 2.5 });
+  assert.equal(X.flatten(position, bar(m + 1, 104, 104, 104, 104), 'manual', undefined, false, null, 1), false);
+  assert.equal(position.legs[0].exit.reason, 'manual');
+  assert.equal(position.legs[0].exit.price, 103.75);
+  assert.equal(position.legs[1].exit, null);
+  assert.equal(X.snapshot(position).complete, false);
+  assert.equal(X.snapshot(position).gross, null);
+  assert.equal(X.flatten(position, bar(m + 2, 108, 108, 108, 108), 'manual'), true);
+  const snap = X.snapshot(position);
+  assert.equal(snap.complete, true);
+  assert.deepEqual(snap.legs.map(leg => [leg.exit.reason, leg.exit.price, leg.exit.points, leg.exit.gross]), [
+    ['manual', 103.75, 3.5, 70],
+    ['manual', 107.75, 7.5, 150],
+  ]);
+  assert.deepEqual([snap.gross, snap.fee, snap.net], [220, 10, 210]);
+  assert.equal(snap.legs[0].exit.fee, 2.5);
+  assert.equal(snap.legs[1].exit.fee, 2.5);
+});
+
+test('先平一口後剩餘一口可打到停損，MAE／MFE 各自累計', () => {
+  const position = entry('NQ', 1, bar(m, 100, 100, 100, 100), atm([[3, 4], [6, 12]]), { slippage: 0, fee: 0 });
+  assert.equal(X.flatten(position, bar(m + 1, 101, 101, 101, 101), 'manual', undefined, false, null, 1), false);
+  assert.equal(position.legs[0].exit.reason, 'manual');
+  X.advance(position, bar(m + 2, 100, 103, 93, 94));
+  assert.equal(position.legs[1].exit.reason, 'stop');
+  assert.equal(position.legs[1].exit.price, 94);
+  const snap = X.snapshot(position);
+  assert.equal(snap.complete, true);
+  assert.deepEqual(snap.legs.map(leg => [leg.mae, leg.mfe, leg.exit.points, leg.exit.gross]), [
+    [0, 1, 1, 20],
+    [6, 0, -6, -120],
+  ]);
+  assert.deepEqual([snap.gross, snap.net], [-100, -100]);
+});

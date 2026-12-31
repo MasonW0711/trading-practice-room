@@ -697,11 +697,38 @@
     el.classList.toggle('active', Boolean(isActive));
   }
 
+  function estimatedFields(source) {
+    return Array.isArray(source?.estimated) ? source.estimated : source?.estimated ? ['limits', 'dayTrade', 'shortAllowed'] : [];
+  }
+
+  function snapSessionLimits(source, product) {
+    if (!source?.limits || !product || product.kind !== 'stock') return source?.limits ?? null;
+    const settlement = Number(source.limits.settlement);
+    const computed = Number.isFinite(settlement) && settlement > 0 ? E.stockLimits(settlement, product) : null;
+    if (computed) {
+      source.limits = { ...source.limits, up: computed.up, down: computed.down, settlement: computed.settlement };
+      return source.limits;
+    }
+    const down = E.snapPrice(source.limits.down, 1, product);
+    const up = E.snapPrice(source.limits.up, -1, product);
+    if (Number.isFinite(down) && Number.isFinite(up) && down > 0 && up >= down) {
+      source.limits = { ...source.limits, up, down };
+      return source.limits;
+    }
+    return null;
+  }
+
   function stockOrderIssue(source, direction) {
     if (!E.isStock(currentSymbol()) || !source) return '';
-    if (!source.limits) return '當日上下限缺可核對的基準，僅供回放';
-    if (source.dayTrade !== true) return '當日現股當沖資格未開放或未核實，僅供回放';
-    if (direction < 0 && source.shortAllowed !== true) return '當日先賣後買未開放或未核實';
+    const product = currentProduct();
+    const limits = snapSessionLimits(source, product);
+    if (!limits) return '當日上下限缺可核對的基準，僅供回放';
+    // 無當沖資料時依台股預設開放現股當沖練習；明確 false 才擋。
+    if (source.dayTrade === false) return '當日現股當沖資格未開放，僅供回放';
+    if (direction < 0) {
+      if (source.shortAllowed === false) return '當日先賣後買未開放';
+      if (source.shortAllowed !== true) return '當日先賣後買資格無資料，暫不開放';
+    }
     return '';
   }
 
@@ -754,6 +781,9 @@
     $('positionActions').hidden = !position;
     const openLegs = position?.legs.filter(leg => !leg.exit) || [];
     $('flatten').disabled = readOnly || !position || Boolean(pending);
+    const showFlattenOne = Boolean(position) && openLegs.length > 1;
+    $('flattenOne').hidden = !showFlattenOne;
+    $('flattenOne').disabled = readOnly || !showFlattenOne || Boolean(pending);
     $('moveBreakeven').disabled = readOnly || !position || Boolean(pending) ||
       openLegs.every(leg => leg.stop === position.entry);
     if (position && current && isNew(position)) {
@@ -761,8 +791,14 @@
       const sign = unreal > 0 ? '+' : '';
       const points = ((current[4] - position.entry) * position.direction);
       $('flatten').textContent = `全部平倉：現在 ${unreal >= 0 ? '獲利' : '虧損'} ${sign}${shortMoney(points)} ${stock ? '元' : '點'}／${sign}${shortMoney(unreal)} ${product.currency}`;
+      if (showFlattenOne) {
+        const oneMoney = Math.round(points * product.point * 100) / 100;
+        const oneLabel = stock ? '賣出 1 張' : '平掉 1 口';
+        $('flattenOne').textContent = `${oneLabel}：現在 ${oneMoney >= 0 ? '獲利' : '虧損'} ${sign}${shortMoney(points)} ${stock ? '元' : '點'}／${sign}${shortMoney(oneMoney)} ${product.currency}`;
+      }
     } else {
       $('flatten').textContent = '全部平倉';
+      if (showFlattenOne) $('flattenOne').textContent = stock ? '賣出 1 張' : '平掉 1 口';
     }
     $('stopMinus').disabled = $('stopPlus').disabled = $('targetMinus').disabled =
       $('targetPlus').disabled = readOnly || !position || Boolean(pending) || !openLegs.length;
@@ -809,13 +845,24 @@
     if (prepared?.shortStop) messages.push('停損小於振幅基準');
     if (prepared?.plan.auto && prepared.median != null) messages.push(`自動首${unit}停損 ${shortMoney(plan.legs[0].stop)} ${stock ? '元' : '點'} · 停利 ${shortMoney(plan.legs[0].target)} ${stock ? '元' : '點'}`);
     if (prepared?.costFloorDistance) messages.push(`按來回成本設定的停損下限 ${shortMoney(prepared.costFloorDistance)} ${stock ? '元' : '點'}`);
-    if (source?.limits) messages.push(`漲停 ${price(source.limits.up)} · 跌停 ${price(source.limits.down)}`);
+    if (source?.limits) {
+      snapSessionLimits(source, product);
+      const estimated = estimatedFields(source);
+      messages.push(estimated.includes('limits') || source.estimated === true
+        ? `漲跌停為估算（±10%）：漲停 ${price(source.limits.up)} · 跌停 ${price(source.limits.down)}`
+        : `漲停 ${price(source.limits.up)} · 跌停 ${price(source.limits.down)}`);
+    }
     if (stock && source) {
       if (source.rows[0][0] > source.start) messages.push(`本日從 ${E.clock(source.rows[0][0])} 開始`);
       if (source.rows[0][6] === 'volume-missing') messages.push('開盤第一根成交量未提供');
       const opening = source.openCheck;
       if (opening?.status === 'mismatch') {
         messages.push(`開盤價與官方不符（來源 ${price(opening.sourceOpen)} 元，官方 ${price(opening.officialOpen)} 元）`);
+      }
+      if (source.dayTrade !== true) {
+        messages.push(source.dayTrade === false
+          ? '當日現股當沖資格未開放'
+          : '當沖資格無資料，依台股預設開放現股當沖練習');
       }
       const issue = stockOrderIssue(source, -1);
       if (issue) messages.push(issue);
@@ -841,7 +888,6 @@
       : (position ? '持倉中' : '—');
     const gate = $('orderGate');
     const longIssue = isRunning ? stockOrderIssue(source, 1) : '';
-    const shortIssue = isRunning ? stockOrderIssue(source, -1) : '';
     if (!isRunning && !readOnly) {
       gate.hidden = false;
       gate.textContent = '請先按上方「開始練習」抽出一天行情，才能下單。';
@@ -851,12 +897,16 @@
       const pendingText = pending.side
         ? `已送出${pending.side > 0 ? '買' : '賣'}單，下一根 K 棒開盤成交。可按下方「下一根」，或上面的播放／下一根。` +
           (blankLabel(pending.record?.reason) === BLANK_LABEL ? '理由可事後補填。' : '')
-        : '平倉單已送出，下一根 K 棒開盤成交。可按下方「下一根」。';
+        : (Number.isInteger(pending.quantity)
+          ? `平倉單已送出（1 ${unit}），下一根 K 棒開盤成交。可按下方「下一根」。`
+          : '平倉單已送出，下一根 K 棒開盤成交。可按下方「下一根」。');
       gate.textContent = pendingText;
       showOrderFeedback(pendingText);
     } else if (isRunning && position) {
       gate.hidden = false;
-      gate.textContent = '目前有持倉。可用下方「全部平倉」，或等停損／停利自動出場；也可調整停損停利。';
+      gate.textContent = openLegs.length > 1
+        ? `目前有持倉。可用下方「全部平倉」或「${stock ? '賣出 1 張' : '平掉 1 口'}」，或等停損／停利自動出場。`
+        : '目前有持倉。可用下方「全部平倉」，或等停損／停利自動出場；也可調整停損停利。';
       const el = $('orderFeedback');
       el.textContent = orderMessage;
       el.hidden = !orderMessage;
@@ -865,10 +915,9 @@
       gate.hidden = false;
       gate.textContent = '已到最後一根，無法再開新單。請按「完成回合」。';
       if (!orderMessage) showOrderFeedback('已到最後一根，不能再開新單。', true);
-    } else if (isRunning && (longIssue || shortIssue)) {
+    } else if (isRunning && longIssue) {
       gate.hidden = false;
-      gate.textContent = [longIssue, shortIssue].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i)
-        .join('｜') + '。若只是回放行情，仍可按播放／下一根查看。';
+      gate.textContent = longIssue + '。若只是回放行情，仍可按播放／下一根查看。';
       if (!orderMessage) showOrderFeedback(gate.textContent, true);
     } else {
       gate.hidden = true;
@@ -910,7 +959,11 @@
     const entries = coverage.filter(row => row.symbol === symbol);
     $('dataHint').textContent = source ? `行情來源 · ${source.source}` :
       entries.map(({ source: label, stats }) => stats.days ? `${label} · ${stats.days} 個交易日` : label).join(' ／ ');
-    if (source?.estimated) $('dataHint').textContent += ' · 漲跌停與當沖資格未經官方核對';
+    if (source?.estimated) {
+      $('dataHint').textContent += estimatedFields(source).includes('limits') || source.estimated === true
+        ? ' · 漲跌停為估算（±10%）；當沖資格未經官方核對'
+        : ' · 漲跌停與當沖資格未經官方核對';
+    }
     progress();
     scheduleCharts();
   }
@@ -1402,12 +1455,16 @@
     if (direction) $('pendingNext').scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
   }
 
-  function queueFlatten() {
+  function queueFlatten(one = false) {
     if (readOnly || !running() || atFinalBar() || !active().position || active().pending) return;
     const open = active().position.legs.filter(leg => !leg.exit);
     if (!open.length) return;
-    active().pending = { end: false };
-    const message = '平倉單已送出，下一根 K 棒開盤成交（含滑價）。';
+    if (one && open.length <= 1) return;
+    active().pending = { end: false, quantity: one ? 1 : null };
+    const unit = E.unitOf(active().symbol);
+    const message = one
+      ? `平倉單已送出（1 ${unit}），下一根 K 棒開盤成交（含滑價）。`
+      : '平倉單已送出，下一根 K 棒開盤成交（含滑價）。';
     notice(message);
     showOrderFeedback(message);
     save();
@@ -1503,17 +1560,25 @@
       if (current) { current.trades++; current.revision++; }
       notice('市價進場 ' + price(a.position.entry) + liquidity(a.position, row, a.position.legs.length, '進場'));
     } else if (a.position) {
+      const flattenQty = Number.isInteger(order.quantity) ? order.quantity : null;
       if (isNew(a.position)) {
         if (auction) a.position.record.closeData = 'auction';
-        const quantity = a.position.legs.filter(leg => !leg.exit).length;
-        const closed = Execution.flatten(a.position, row, 'manual', limits, auction, ticks?.[0]?.[0]);
-        const filled = quantity - a.position.legs.filter(leg => !leg.exit).length;
+        const before = a.position.legs.filter(leg => !leg.exit).length;
+        const closed = Execution.flatten(a.position, row, 'manual', limits, auction, ticks?.[0]?.[0], flattenQty);
+        const filled = before - a.position.legs.filter(leg => !leg.exit).length;
         const warning = liquidity(a.position, row, filled, '手動平倉');
-        if (closed) commitTrade(true);
-        notice((closed ? '手動平倉已成交。' : '單向觸及日限，平倉委託等待解鎖。') + warning);
+        if (closed) {
+          commitTrade(true);
+          notice('手動平倉已成交。' + warning);
+        } else if (filled) {
+          notice(`已平掉 ${filled} ${E.unitOf(a.symbol)}，其餘繼續持倉。` + warning);
+        } else notice('單向觸及日限，平倉委託等待解鎖。' + warning);
       } else {
-        E.flatten(a.position, row, 'manual');
-        commitTrade(true);
+        const before = a.position.legs.filter(leg => !leg.exit).length;
+        E.flatten(a.position, row, 'manual', flattenQty);
+        const filled = before - a.position.legs.filter(leg => !leg.exit).length;
+        if (a.position.legs.every(leg => leg.exit)) commitTrade(true);
+        else if (filled) notice(`已平掉 ${filled} ${E.unitOf(a.symbol)}，其餘繼續持倉。`);
       }
     }
     if (order.end) {
@@ -2443,7 +2508,8 @@
   $('long').addEventListener('click', () => decision(1));
   $('short').addEventListener('click', () => decision(-1));
   $('observe').addEventListener('click', () => decision(0));
-  $('flatten').addEventListener('click', () => queueFlatten());
+  $('flatten').addEventListener('click', () => queueFlatten(false));
+  $('flattenOne').addEventListener('click', () => queueFlatten(true));
   $('moveBreakeven').addEventListener('click', moveStopsToBreakeven);
   $('stopMinus').addEventListener('click', () => nudgeOpenLevel('stop', -1));
   $('stopPlus').addEventListener('click', () => nudgeOpenLevel('stop', 1));

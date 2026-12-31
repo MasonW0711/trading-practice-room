@@ -78,6 +78,28 @@ test('毛淨各自分類，勝敗平共用全樣本分母，平均虧損用正�
   assert.equal(empty.net.money.expectancy, null);
 });
 
+test('分口先手動平再停損結案只計一筆，期望值不重複', () => {
+  const record = trade('partial', 'NQ', -100, -110, {
+    quantity: 2, netR: -1.25,
+    legs: [
+      { entry: 100, exit: { reason: 'manual', price: 101, points: 1, gross: 20, net: 15, cost: 5,
+        at: '2026-12-28T13:01:00.000Z' } },
+      { entry: 100, exit: { reason: 'stop', price: 94, points: -6, gross: -120, net: -125, cost: 5,
+        at: '2026-12-28T13:02:00.000Z' } },
+    ],
+  });
+  const report = Performance.build([record], { USD: 1_000 });
+  assert.equal(report.rows.length, 1);
+  assert.equal(report.rows[0].settled, true);
+  assert.deepEqual([report.rows[0].gross, report.rows[0].net], [-100, -110]);
+  assert.deepEqual(report.rows[0].legs.map(leg => [leg.gross, leg.net, leg.exitReason || leg.leg.exit.reason]),
+    [[20, 15, 'manual'], [-120, -125, 'stop']]);
+  assert.equal(report.accounts.USD.balance, 890);
+  const nq = report.groups.find(group => group.kind === 'product' && group.symbol === 'NQ');
+  assert.equal(nq.net.money.n, 1);
+  assert.equal(nq.net.money.expectancy, -110);
+});
+
 test('不同停損版本的期望值分開，正式損益仍入同一份幣別帳本', () => {
   const old = trade('old', 'NQ', 50, 40, { netR: 2 });
   const current = trade('current', 'NQ', -10, -20, {

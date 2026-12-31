@@ -138,11 +138,13 @@ async function workflow(d) {
   assert.match(await text('#orderState'), /持多單/);
   assert.equal((await text('#position')).includes('持有'), true);
   assert.match(await text('#atmShort'), /2 口/);
-  assert.equal(await d.exists('#flattenOne'), false);
+  assert.equal(await d.hidden('#flattenOne'), false);
+  assert.match(await text('#flattenOne'), /平掉 1 口/);
   assert.match(await text('#flatten'), /全部平倉/);
   assert.equal(await d.disabled('#flatten'), false);
   await d.reload();
   assert.match(await text('#orderState'), /持多單/);
+  assert.equal(await d.hidden('#flattenOne'), false);
   assert.match(await text('#runStatus'), /已暫停/);
   if (d.screenshot) await d.screenshot();
   assert.equal(await d.hidden('#reasonEditor'), false);
@@ -152,6 +154,17 @@ async function workflow(d) {
   await click('#saveReason');
   assert.match(await text('#orderFeedback'), /已更新理由/);
   await click('#next');
+  await click('#flattenOne');
+  assert.match(await text('#orderState'), /平倉待成交/);
+  assert.match(await text('#orderFeedback'), /平倉單已送出（1 口）|下一根/);
+  await click('#next');
+  assert.match(await text('#orderState'), /持多單/);
+  assert.match(await text('#position'), /手動/);
+  assert.equal(await d.hidden('#flattenOne'), true);
+  await d.reload();
+  assert.match(await text('#orderState'), /持多單/);
+  assert.match(await text('#position'), /手動/);
+  assert.equal(await d.hidden('#flattenOne'), true);
   await click('#flatten');
   assert.match(await text('#orderState'), /平倉待成交/);
   await click('#next');
@@ -977,7 +990,7 @@ async function freshOrderFeedbackWorkflow() {
     await d.click('#orderNext');
     assert.match(await d.text('#orderState'), /持多單/);
     assert.equal(await d.hidden('#positionActions'), false);
-    assert.equal(await d.exists('#flattenOne'), false);
+    assert.equal(await d.hidden('#flattenOne'), true);
     assert.equal(await d.hidden('#reasonEditor'), false);
     assert.match(await d.text('#position'), /目前理由：未填/);
     await d.click('#reasonChips button');
@@ -1031,13 +1044,62 @@ async function liveWorkerReplayWorkflow() {
     assert.match(await d.text('#productName'), /魚躍/);
     await d.click('#draw');
     assert.match(await d.text('#dataHint'), /Yahoo Finance 1785/);
-    assert.equal(await d.disabled('#long'), true);
+    assert.match(await d.text('#dataHint'), /漲跌停為估算（±10%）/);
+    assert.equal(await d.disabled('#long'), false);
     assert.equal(await d.disabled('#short'), true);
-    assert.match(await d.text('#planHint'), /當日現股當沖資格未開放或未核實，僅供回放/);
+    assert.match(await d.text('#planHint'), /漲跌停為估算（±10%）/);
+    assert.match(await d.text('#planHint'), /當沖資格無資料，依台股預設開放現股當沖練習/);
+    assert.match(await d.text('#planHint'), /先賣後買資格無資料/);
     const live = JSON.parse(d.storage.get('manual-futures-practice.live-catalog.v1'));
     assert.equal(live['1785'].label, '魚躍');
     assert.deepEqual(d.errors, []);
-    console.log('清單外代號：向 Worker 請求、註冊目錄，且未核實當沖僅供回放。');
+    console.log('清單外代號：估算漲跌停可現股當沖，先賣後買無資料暫不開放。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function liveWorkerOrder1101Workflow() {
+  const quote = mockLiveQuote('1101', { label: '台泥' });
+  const d = await domDriver(.999, htmlSource, { workerQuotes: { 1101: quote } });
+  try {
+    await d.click('[data-page="practice"]');
+    await d.set('#market', 'stock');
+    await d.set('#stockSearch', '1101');
+    assert.match(await d.text('#stockMatches'), /即時載入 1101/);
+    await d.click('#stockMatches button');
+    assert.equal(await d.text('#ticker'), '1101');
+    assert.match(await d.text('#productName'), /台泥/);
+    await d.click('[data-page="settings"]');
+    await d.set('#atmAuto', false);
+    await d.set('#stop0', '50');
+    await d.set('#target0', '80');
+    await d.click('#atmForm button[type="submit"]');
+    await d.click('[data-page="practice"]');
+    assert.equal(await d.text('#ticker'), '1101');
+    await d.click('#draw');
+    assert.match(await d.text('#dataHint'), /漲跌停為估算（±10%）/);
+    assert.equal(await d.disabled('#long'), false);
+    await d.click('#long');
+    assert.match(await d.text('#orderState'), /進場待成交/);
+    assert.match(await d.text('#orderFeedback'), /已送出買|下一根/);
+    await d.click('#orderNext');
+    assert.match(await d.text('#orderState'), /持多單/);
+    assert.equal(await d.hidden('#positionActions'), false);
+    assert.equal(await d.hidden('#flattenOne'), true);
+    await d.click('#flatten');
+    assert.match(await d.text('#orderState'), /平倉待成交/);
+    assert.match(await d.text('#orderFeedback'), /平倉單已送出|下一根/);
+    await d.click('#orderNext');
+    assert.match(await d.text('#position'), /手動/);
+    const saved = JSON.parse(d.storage.get(E.storageKey));
+    const trades = saved.records.filter(item => item.type === 'trade' && item.symbol === '1101');
+    assert.equal(trades.length, 1);
+    assert.equal(trades[0].complete, true);
+    assert.equal(trades[0].legs[0].exit.reason, 'manual');
+    assert.match(await d.text('#progressText'), /出手/);
+    assert.deepEqual(d.errors, []);
+    console.log('Worker 1101：輸入→下單→成交→平倉通過。');
   } finally {
     await d.close();
   }
@@ -1275,6 +1337,7 @@ async function browserDriver() {
       retired: retiredActivePromptWorkflow,
       live: liveCatalogPersistenceWorkflow,
       worker: liveWorkerReplayWorkflow,
+      worker1101: liveWorkerOrder1101Workflow,
       order: freshOrderFeedbackWorkflow,
     }[only];
     if (!selected) throw new Error('未知 WORKFLOW_ONLY=' + only);
@@ -1292,6 +1355,7 @@ async function browserDriver() {
     await searchWorkflow();
     await freshOrderFeedbackWorkflow();
     await liveWorkerReplayWorkflow();
+    await liveWorkerOrder1101Workflow();
     await liveWorkerDrawRaceWorkflow();
 
     await loadFailureKeepsActiveWorkflow();
