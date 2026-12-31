@@ -16,6 +16,32 @@ const htmlSource = fs.readFileSync(html, 'utf8');
 E.registerStocks(JSON.parse(htmlSource.match(/<script id="stock-catalog" type="application\/json">([^<]*)<\/script>/)[1]));
 const marketData = JSON.parse(htmlSource.match(/<script id="market-data" type="application\/json">([^<]*)<\/script>/)[1]);
 
+function freshDrawDays(symbol, start, fixed) {
+  const sessions = marketData[symbol] || [];
+  const settings = { ...E.defaults(), symbol, start, fixed: fixed ?? E.defaults().fixed };
+  const days = [];
+  for (const candidate of sessions) {
+    const index = E.startingIndex(candidate, settings);
+    if (index < 0 || days.includes(candidate.day)) continue;
+    if (E.practicePlan(E.defaultATM(symbol), E.productFor(symbol, candidate.day), sessions, candidate, index, symbol).sampleDays > 0) {
+      days.push(candidate.day);
+    }
+  }
+  return days;
+}
+
+function drawRandom(days, day) {
+  const selected = days.indexOf(day);
+  assert.ok(selected >= 0, `可抽日期沒有 ${day}`);
+  return (selected + 0.5) / days.length;
+}
+
+function latestStockSession(symbol, predicate) {
+  const session = [...(marketData[symbol] || [])].reverse().find(predicate);
+  assert.ok(session, `${symbol} 沒有符合條件的時段`);
+  return session;
+}
+
 async function until(check, label) {
   for (let i = 0; i < 75; i++) {
     if (await check()) return;
@@ -362,6 +388,14 @@ async function stockWorkflow(d) {
   await set('#symbol', '6488');
   await set('#start', 'fixed');
   await set('#fixed', '13:23');
+  const lateStart = { ...E.defaults(), symbol: '6488', start: 'fixed', fixed: '13:23' };
+  const blocked = latestStockSession('6488', item => {
+    if (item.shortAllowed === true || item.dayTrade !== true || !item.limits) return false;
+    const index = E.startingIndex(item, lateStart);
+    if (index < 0 || index + 2 !== item.rows.length) return false;
+    return E.clock(item.rows[index + 1][0] + 1) === '13:25' && item.closeAuction?.available !== true;
+  });
+  await d.setRandom(drawRandom(freshDrawDays('6488', 'fixed', '13:23'), blocked.day));
   await click('#draw');
   assert.match(await text('#dataHint'), /Yahoo Finance.*6488/);
   assert.match(await text('#contractSpec'), /每張 1,000 股/);
@@ -376,6 +410,7 @@ async function stockWorkflow(d) {
   assert.match(await text('#progressText'), /6488 出手 0／100 · 觀望 1/);
 
   await set('#symbol', '2330');
+  await d.setRandom(.999);
   await click('#draw');
   assert.match(await text('#displayClock'), /^09:0[1-6]$/);
   assert.match(await text('#orderRisk'), /尚未設定本金，無法檢查資金是否足夠/);
@@ -449,7 +484,9 @@ async function stockWorkflow(d) {
 
 async function realStockTrade(d) {
   const { click, set, text } = d;
-  const sample = marketData['2330'].at(-1);
+  const stockStart = { ...E.defaults(), symbol: '2330', start: 'stock' };
+  const sample = latestStockSession('2330', item =>
+    item.dayTrade === true && item.limits && item.rows.length >= 3 && E.startingIndex(item, stockStart) === 0);
   const [opening, entry, exit] = sample.rows;
   const capital = 3_000_000;
   const costFloor = 10;
@@ -472,7 +509,9 @@ async function realStockTrade(d) {
   await set('#layout', 'side');
   await set('#periodA', '5');
   await set('#periodB', '1');
-  assert.match(await text('#drawRemaining'), new RegExp(`剩餘 ${marketData['2330'].length - 1} 天`));
+  const freshDays = freshDrawDays('2330', 'stock');
+  assert.match(await text('#drawRemaining'), new RegExp(`剩餘 ${freshDays.length} 天`));
+  await d.setRandom(drawRandom(freshDays, sample.day));
   await click('#draw');
   assert.match(await text('#dataHint'), /Yahoo Finance 2330\.TW/);
   assert.equal(await text('#displayClock'), E.clock(opening[0] + 1));
@@ -536,6 +575,7 @@ async function realStockTrade(d) {
   const exposed = new Set([round.day, ...round.warmupSeen.map(item => item.day)]);
   await click('[data-page="practice"]');
   await set('#symbol', '2317');
+  await d.setRandom(.999);
   const fresh = marketData['2317'].slice(1).filter(item => !exposed.has(item.day));
   assert.match(await text('#drawRemaining'), new RegExp(`剩餘 ${fresh.length} 天`));
   await click('#draw');
@@ -556,6 +596,7 @@ async function domDriver(random = .999, source = htmlSource) {
   const errors = [];
   const downloads = new Map();
   const saved = new Map();
+  let randomValue = random;
   let dom;
   let captured;
   const load = async () => {
@@ -565,7 +606,7 @@ async function domDriver(random = .999, source = htmlSource) {
     dom = new JSDOM(source, {
       url: fileUrl, runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: console,
       beforeParse(window) {
-        window.Math.random = () => random;
+        window.Math.random = () => randomValue;
         Object.defineProperty(window, 'localStorage', { value: {
           getItem: k => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v),
         } });
@@ -627,6 +668,7 @@ async function domDriver(random = .999, source = htmlSource) {
       saved.set(E.storageKey, newValue);
       dom.window.dispatchEvent(new dom.window.StorageEvent('storage', { key: E.storageKey, newValue }));
     },
+    setRandom: value => { randomValue = value; },
     reload: load, close: () => dom?.window.close(),
   };
 }
@@ -765,7 +807,9 @@ async function browserDriver() {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('request', request => { if (/^https?:/.test(request.url())) errors.push('外部請求 ' + request.url()); });
-  await page.addInitScript(() => { Math.random = () => .999; });
+  await page.addInitScript(() => {
+    Math.random = () => (typeof window.__workflowRandom === 'number' ? window.__workflowRandom : .999);
+  });
   await page.goto(fileUrl);
   const q = s => page.locator(s).first();
   return {
@@ -799,6 +843,10 @@ async function browserDriver() {
       }
       await page.setViewportSize({ width: 1440, height: 900 });
     },
+    setRandom: value => page.evaluate(random => {
+      window.__workflowRandom = random;
+      Math.random = () => random;
+    }, value),
     peerWrite: () => page.evaluate(key => {
       const raw = JSON.parse(localStorage.getItem(key));
       raw.writer = 'test-peer';
