@@ -12,6 +12,8 @@ on:
         description: "只重打包，不抓線上行情"
         type: boolean
         default: false
+  # PR 上也跑真實抓取與測試，方便合併前確認海外 IP 可抓到資料。
+  pull_request:
 
 concurrency:
   group: update-market-data
@@ -117,7 +119,20 @@ jobs:
           python3 -B -m unittest discover -s tests -p 'test_*.py' -v
           node tests/workflow.cjs
 
+      - name: Upload coverage summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: market-update-summary
+          path: |
+            data/coverage.json
+            data/ci_status.json
+            data/source_probe.json
+            data/stock_download.json
+          if-no-files-found: ignore
+
       - name: Commit and push if data changed
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |
           if [ "$(cat data/changed.flag)" != "1" ]; then
             echo "沒有新行情，略過 commit"
