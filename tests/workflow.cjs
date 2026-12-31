@@ -421,6 +421,10 @@ async function stockWorkflow(d) {
   assert.match(await text('#dataHint'), /Yahoo Finance.*6488/);
   assert.match(await text('#contractSpec'), /每張 1,000 股/);
   assert.match(await text('#planHint'), /漲停 .*跌停.*先賣後買未開放/);
+  assert.doesNotMatch(await text('#planHint'), /漲跌停為估算/);
+  const drawn6488 = marketData['6488'].find(item => item.id === JSON.parse(d.storage.get(E.storageKey)).active.key);
+  assert.match(await text('#planHint'), new RegExp(`漲停 ${drawn6488.limits.up.toFixed(2)}`));
+  assert.match(await text('#planHint'), new RegExp(`跌停 ${drawn6488.limits.down.toFixed(2)}`));
   assert.equal(await d.disabled('#short'), true);
   await click('#next');
   assert.match(await text('#planHint'), /缺 13:30 撮合資料/);
@@ -1079,6 +1083,7 @@ async function liveWorkerOrder1101Workflow() {
     assert.equal(await d.text('#ticker'), '1101');
     await d.click('#draw');
     assert.match(await d.text('#dataHint'), /漲跌停為估算（±10%）/);
+    assert.match(await d.text('#planHint'), /漲跌停為估算（±10%）：漲停 2570\.00 · 跌停 2110\.00/);
     assert.equal(await d.disabled('#long'), false);
     await d.click('#long');
     assert.match(await d.text('#orderState'), /進場待成交/);

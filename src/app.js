@@ -394,7 +394,7 @@
     const basis = E.practicePlan(settings().atm, product, available(symbol), source, active().index, symbol);
     if (atFinalBar()) return basis;
     const estimate = plan => [1, -1].filter(side => !stockOrderIssue(source, side)).map(direction => {
-      const value = Execution.estimateOrder(symbol, product, direction, quote, plan, rules, source.limits);
+      const value = Execution.estimateOrder(symbol, product, direction, quote, plan, rules, sessionTradeLimits(source, product));
       return { direction, ...value };
     });
     const initial = estimate(basis.plan);
@@ -701,21 +701,31 @@
     return Array.isArray(source?.estimated) ? source.estimated : source?.estimated ? ['limits', 'dayTrade', 'shortAllowed'] : [];
   }
 
+  function estimatedLimits(source) {
+    return estimatedFields(source).includes('limits') || source?.estimated === true;
+  }
+
   function snapSessionLimits(source, product) {
     if (!source?.limits || !product || product.kind !== 'stock') return source?.limits ?? null;
     const settlement = Number(source.limits.settlement);
-    const computed = Number.isFinite(settlement) && settlement > 0 ? E.stockLimits(settlement, product) : null;
-    if (computed) {
-      source.limits = { ...source.limits, up: computed.up, down: computed.down, settlement: computed.settlement };
-      return source.limits;
+    const estimated = estimatedLimits(source);
+    // 只有標成估算的來源才依昨收 ±10% 重算；官方漲跌停保留原值，只校正升降單位。
+    if (estimated && Number.isFinite(settlement) && settlement > 0) {
+      const computed = E.stockLimits(settlement, product);
+      if (computed) {
+        return { ...source.limits, up: computed.up, down: computed.down, settlement: computed.settlement };
+      }
     }
     const down = E.snapPrice(source.limits.down, 1, product);
     const up = E.snapPrice(source.limits.up, -1, product);
     if (Number.isFinite(down) && Number.isFinite(up) && down > 0 && up >= down) {
-      source.limits = { ...source.limits, up, down };
-      return source.limits;
+      return { ...source.limits, up, down };
     }
     return null;
+  }
+
+  function sessionTradeLimits(source = session(), product = currentProduct()) {
+    return product?.kind === 'stock' ? snapSessionLimits(source, product) : source?.limits ?? null;
   }
 
   function stockOrderIssue(source, direction) {
@@ -793,12 +803,12 @@
       $('flatten').textContent = `全部平倉：現在 ${unreal >= 0 ? '獲利' : '虧損'} ${sign}${shortMoney(points)} ${stock ? '元' : '點'}／${sign}${shortMoney(unreal)} ${product.currency}`;
       if (showFlattenOne) {
         const oneMoney = Math.round(points * product.point * 100) / 100;
-        const oneLabel = stock ? '賣出 1 張' : '平掉 1 口';
+        const oneLabel = stock ? '平掉 1 張' : '平掉 1 口';
         $('flattenOne').textContent = `${oneLabel}：現在 ${oneMoney >= 0 ? '獲利' : '虧損'} ${sign}${shortMoney(points)} ${stock ? '元' : '點'}／${sign}${shortMoney(oneMoney)} ${product.currency}`;
       }
     } else {
       $('flatten').textContent = '全部平倉';
-      if (showFlattenOne) $('flattenOne').textContent = stock ? '賣出 1 張' : '平掉 1 口';
+      if (showFlattenOne) $('flattenOne').textContent = stock ? '平掉 1 張' : '平掉 1 口';
     }
     $('stopMinus').disabled = $('stopPlus').disabled = $('targetMinus').disabled =
       $('targetPlus').disabled = readOnly || !position || Boolean(pending) || !openLegs.length;
@@ -845,12 +855,11 @@
     if (prepared?.shortStop) messages.push('停損小於振幅基準');
     if (prepared?.plan.auto && prepared.median != null) messages.push(`自動首${unit}停損 ${shortMoney(plan.legs[0].stop)} ${stock ? '元' : '點'} · 停利 ${shortMoney(plan.legs[0].target)} ${stock ? '元' : '點'}`);
     if (prepared?.costFloorDistance) messages.push(`按來回成本設定的停損下限 ${shortMoney(prepared.costFloorDistance)} ${stock ? '元' : '點'}`);
-    if (source?.limits) {
-      snapSessionLimits(source, product);
-      const estimated = estimatedFields(source);
-      messages.push(estimated.includes('limits') || source.estimated === true
-        ? `漲跌停為估算（±10%）：漲停 ${price(source.limits.up)} · 跌停 ${price(source.limits.down)}`
-        : `漲停 ${price(source.limits.up)} · 跌停 ${price(source.limits.down)}`);
+    const tradeLimits = sessionTradeLimits(source, product);
+    if (tradeLimits) {
+      messages.push(estimatedLimits(source)
+        ? `漲跌停為估算（±10%）：漲停 ${price(tradeLimits.up)} · 跌停 ${price(tradeLimits.down)}`
+        : `漲停 ${price(tradeLimits.up)} · 跌停 ${price(tradeLimits.down)}`);
     }
     if (stock && source) {
       if (source.rows[0][0] > source.start) messages.push(`本日從 ${E.clock(source.rows[0][0])} 開始`);
@@ -905,7 +914,7 @@
     } else if (isRunning && position) {
       gate.hidden = false;
       gate.textContent = openLegs.length > 1
-        ? `目前有持倉。可用下方「全部平倉」或「${stock ? '賣出 1 張' : '平掉 1 口'}」，或等停損／停利自動出場。`
+        ? `目前有持倉。可用下方「全部平倉」或「${stock ? '平掉 1 張' : '平掉 1 口'}」，或等停損／停利自動出場。`
         : '目前有持倉。可用下方「全部平倉」，或等停損／停利自動出場；也可調整停損停利。';
       const el = $('orderFeedback');
       el.textContent = orderMessage;
@@ -1531,7 +1540,7 @@
     const order = a.pending;
     if (!order) return;
     a.pending = null;
-    const limits = session().limits;
+    const limits = sessionTradeLimits();
     const auction = row[6] === 'auction';
     if (order.side) {
       if (auction) {
@@ -1636,7 +1645,7 @@
 
   function liquidateAtClose(atEnd) {
     const a = active();
-    const limits = session().limits;
+    const limits = sessionTradeLimits();
     const reason = atEnd ? 'close' : 'manual';
     const title = atEnd ? '收盤平倉' : '手動平倉';
     const closeData = E.isStock(a.symbol) && atEnd ? (latest()[6] === 'auction' ? 'auction' : 'last-bar') : null;
@@ -1774,7 +1783,7 @@
       return;
     }
     for (const position of shadows) {
-      Execution.advance(position, row, ticks, current.limits);
+      Execution.advance(position, row, ticks, sessionTradeLimits(current));
       if (Execution.alternativeDone(position)) {
         writeTrade(position);
         a.shadows = a.shadows.filter(other => other !== position);
@@ -1784,7 +1793,7 @@
       let warning = '';
       if (isNew(a.position)) {
         const count = a.position.legs.filter(leg => !leg.exit).length;
-        Execution.advance(a.position, row, ticks, current.limits);
+        Execution.advance(a.position, row, ticks, sessionTradeLimits(current));
         warning = liquidity(a.position, row, count - a.position.legs.filter(leg => !leg.exit).length, '盤中出場');
       } else E.settle(a.position, row);
       if (commitTrade()) notice('保護線已全數出場，練習紀錄已保存。' + warning);
