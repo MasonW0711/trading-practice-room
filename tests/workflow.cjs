@@ -626,6 +626,7 @@ function mockLiveQuote(symbol, overrides = {}) {
 }
 
 async function domDriver(random = .999, source = htmlSource, options = {}) {
+  const workerDelayMs = options.workerDelayMs || 0;
   const { JSDOM, VirtualConsole } = require(path.join(tmp, 'test-node/node_modules/jsdom'));
   const errors = [];
   const downloads = new Map();
@@ -687,6 +688,7 @@ async function domDriver(random = .999, source = htmlSource, options = {}) {
           const url = new URL(String(input), fileUrl);
           if (/\/quote(?:\?|$)/.test(url.pathname + url.search) || url.hostname.includes('workers.dev')) {
             workerCalls.push({ href: url.href, symbol: url.searchParams.get('symbol'), init });
+            if (workerDelayMs) await new Promise(resolve => setTimeout(resolve, workerDelayMs));
             const symbol = url.searchParams.get('symbol');
             const mock = Object.prototype.hasOwnProperty.call(workerQuotes, symbol)
               ? workerQuotes[symbol]
@@ -729,7 +731,10 @@ async function domDriver(random = .999, source = htmlSource, options = {}) {
     return el;
   };
   return {
-    errors, click: async s => { q(s).click(); await settled(); }, text: s => q(s).textContent, hidden: s => q(s).hidden,
+    errors, click: async s => { q(s).click(); await settled(); },
+    clickNow: s => q(s).click(),
+    busy: () => dom.window.document.body.dataset.busy,
+    text: s => q(s).textContent, hidden: s => q(s).hidden,
     coverageMismatch: symbol => {
       const row = [...dom.window.document.querySelectorAll('#coverage tr')]
         .find(item => item.children[0]?.textContent === symbol);
@@ -980,8 +985,23 @@ async function freshOrderFeedbackWorkflow() {
     assert.match(await d.text('#orderFeedback'), /平倉單已送出|下一根/);
     await d.click('#orderNext');
     assert.match(await d.text('#position'), /手動/);
+    assert.equal(await d.hidden('#reasonEditor'), false);
+    await d.click('[data-page="performance"]');
+    assert.match(await d.text('#performanceTrades'), /突破/);
+    await d.click('#performanceTrades [data-reason-chip="回測"]');
+    const afterReport = JSON.parse(d.storage.get('manual-futures-practice.v1'));
+    assert.equal(afterReport.records.filter(item => item.type === 'trade').at(-1).method, '回測');
+    await d.click('[data-page="practice"]');
+    assert.equal(d.value('#reason'), '');
+    await d.click('#observe');
+    assert.match(await d.text('#orderFeedback'), /觀望/);
+    assert.equal(await d.hidden('#reasonEditor'), false);
     await d.click('[data-page="review"]');
-    assert.match(await d.text('#reviewCards'), /突破/);
+    assert.match(await d.text('#reviewCards'), /回測/);
+    assert.match(await d.text('#reviewCards'), /未填/);
+    await d.click('#records [data-reason-chip="順勢"]');
+    const afterReview = JSON.parse(d.storage.get('manual-futures-practice.v1'));
+    assert.equal(afterReview.records.filter(item => item.type === 'observe').at(-1).reason, '順勢');
     assert.deepEqual(d.errors, []);
     console.log('全新使用者：無理由可下單、事後補理由、預設本金與平倉均通過。');
   } finally {
@@ -1012,6 +1032,40 @@ async function liveWorkerReplayWorkflow() {
     assert.equal(live['1785'].label, '魚躍');
     assert.deepEqual(d.errors, []);
     console.log('清單外代號：向 Worker 請求、註冊目錄，且未核實當沖僅供回放。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function liveWorkerDrawRaceWorkflow() {
+  const quote = mockLiveQuote('1785', { label: '魚躍' });
+  const d = await domDriver(.999, htmlSource, { workerQuotes: { 1785: quote }, workerDelayMs: 80 });
+  try {
+    await d.click('[data-page="practice"]');
+    await d.set('#market', 'stock');
+    await d.set('#stockSearch', '2330');
+    await d.click('#stockMatches button');
+    await d.set('#stockSearch', '1785');
+    d.clickNow('#stockMatches button');
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(d.busy(), '1');
+    assert.equal(await d.disabled('#draw'), true);
+    d.clickNow('#draw');
+    for (let i = 0; i < 40 && (await d.text('#ticker')) !== '1785'; i++) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.equal(await d.text('#ticker'), '1785');
+    assert.equal(await d.disabled('#draw'), false);
+    const saved = JSON.parse(d.storage.get('manual-futures-practice.v1') || '{}');
+    assert.equal(saved.active, null);
+    assert.equal((saved.rounds || []).some(round => !round.ended), false);
+    await d.click('#draw');
+    assert.equal(await d.disabled('#finish'), false);
+    const after = JSON.parse(d.storage.get('manual-futures-practice.v1') || '{}');
+    assert.equal(after.active != null, true);
+    assert.equal(after.rounds.at(-1).symbol, '1785');
+    assert.deepEqual(d.errors, []);
+    console.log('Worker 載入期間：開始練習不會留下未結束回合，完成後可對新代號抽題。');
   } finally {
     await d.close();
   }
@@ -1231,6 +1285,8 @@ async function browserDriver() {
     await searchWorkflow();
     await freshOrderFeedbackWorkflow();
     await liveWorkerReplayWorkflow();
+    await liveWorkerDrawRaceWorkflow();
+
     await loadFailureKeepsActiveWorkflow();
     await retiredActivePromptWorkflow();
     await liveCatalogPersistenceWorkflow();

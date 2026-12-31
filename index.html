@@ -239,6 +239,12 @@ canvas { width: 100%; height: clamp(260px, 42vh, 480px); display: block; backgro
   background: var(--subtle); padding: 12px; display: grid; gap: 10px;
 }
 .reason-editor .primary { justify-self: start; min-height: 44px; }
+.reason-inline {
+  margin-top: 8px; display: grid; gap: 6px; min-width: 12rem;
+}
+.reason-inline .method-buttons button { min-height: 36px; padding: 6px 10px; }
+.reason-inline textarea { min-height: 44px; width: 100%; }
+.reason-inline .primary { justify-self: start; min-height: 36px; padding: 6px 12px; }
 .order-actions, .position-actions {
   margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
   position: sticky; bottom: 0; z-index: 2;
@@ -531,7 +537,7 @@ code { font-family: var(--mono); overflow-wrap: anywhere; }
 
         <div class="order-notes" id="orderNotes">
           <p class="order-notes-title">進場想法（選填，可事後補）</p>
-          <p class="muted order-notes-hint">來不及想也沒關係，先下單；成交後可在持倉區補理由。</p>
+          <p class="muted order-notes-hint">來不及想也沒關係，先下單；成交後可在持倉區、練習明細或績效報表補理由。</p>
           <label for="reason" class="reason-label">現在有想法的話先寫（選填）</label>
           <textarea id="reason" rows="2" maxlength="500" placeholder="例如：站上均線後回檔，想做多試試"></textarea>
           <p id="orderFieldHint" class="field-hint" hidden></p>
@@ -3011,8 +3017,9 @@ if (typeof module !== 'undefined') module.exports = Performance;
     box.hidden = buttons.length === 0;
   }
   async function chooseStock(symbol, live = false) {
-    if (readOnly || running()) return;
+    if (readOnly || running() || document.body.dataset.busy === '1') return;
     document.body.dataset.busy = '1';
+    $('draw').disabled = true;
     try {
       if (live || !listedStock(symbol)) {
         const loaded = await loadLive(symbol);
@@ -3025,6 +3032,8 @@ if (typeof module !== 'undefined') module.exports = Performance;
           return;
         }
       }
+      // 載入期間若已開始回合或被改成唯讀，不可清掉進行中狀態。
+      if (readOnly || running()) return;
       const s = settings();
       s.atmBook = { ...s.atmBook, [s.symbol]: s.atm };
       s.symbol = symbol;
@@ -3039,6 +3048,11 @@ if (typeof module !== 'undefined') module.exports = Performance;
       refreshRemaining();
     } finally {
       delete document.body.dataset.busy;
+      if (!readOnly) {
+        const a = active();
+        $('draw').disabled = Boolean(a && !a.ended) || running();
+      }
+      renderPractice();
     }
   }
   const active = () => state.active;
@@ -3255,10 +3269,92 @@ if (typeof module !== 'undefined') module.exports = Performance;
     el.classList.toggle('bad', orderMessageBad);
   }
 
+  function selectedReasonChip(record) {
+    if (!record) return '';
+    if (REASON_CHIPS.includes(record.method)) return record.method;
+    if (REASON_CHIPS.includes(record.reason)) return record.reason;
+    return '';
+  }
+
   function reasonTargetRecord() {
-    if (active()?.position?.record) return active().position.record;
-    if (active()?.lastTrade) return active().lastTrade;
-    return null;
+    const a = active();
+    if (a?.position?.record) return a.position.record;
+    const observe = a?.lastObserve;
+    const trade = a?.lastTrade;
+    if (observe && (!trade || String(observe.decisionAt) >= String(trade.decisionAt))) return observe;
+    return trade || observe || null;
+  }
+
+  function findLiveRecord(id) {
+    if (!id) return null;
+    if (active()?.position?.record?.id === id) return active().position.record;
+    if (active()?.lastTrade?.id === id) return active().lastTrade;
+    if (active()?.lastObserve?.id === id) return active().lastObserve;
+    return state.records.find(item => item.id === id) || null;
+  }
+
+  function applyReasonToRecord(record, chip, note) {
+    const selected = REASON_CHIPS.includes(chip) ? chip : '';
+    const text = String(note || '').trim().slice(0, 500);
+    if (record.type !== 'observe') record.method = selected || BLANK_LABEL;
+    record.reason = blankLabel(text || selected);
+    record.revision = (record.revision || 0) + 1;
+  }
+
+  function writeReason(record, chip, note) {
+    if (!record || readOnly) return;
+    const id = record.id;
+    const targets = [
+      record,
+      state.records.find(item => item.id === id),
+      active()?.position?.record,
+      active()?.lastTrade,
+      active()?.lastObserve,
+    ].filter(item => item && item.id === id);
+    for (const item of new Set(targets)) applyReasonToRecord(item, chip, note);
+    const live = findLiveRecord(id) || record;
+    save();
+    showOrderFeedback(live.reason === BLANK_LABEL ? '理由仍是未填，可之後再補。' : `已更新理由：${live.method} · ${live.reason}`);
+    if (page === 'practice') {
+      renderPractice();
+      return;
+    }
+    if (page === 'review') renderReview();
+    if (page === 'performance') renderPerformance();
+  }
+
+  function reasonEditorBlock(record, compact = false) {
+    const wrap = node('div', undefined, compact ? 'reason-inline' : undefined);
+    wrap.dataset.recordId = record.id;
+    const chips = node('div', undefined, 'method-buttons');
+    const current = selectedReasonChip(record);
+    const note = node('textarea');
+    note.rows = 2;
+    note.maxLength = 500;
+    note.placeholder = '可再打字補充';
+    note.value = record.reason === BLANK_LABEL ? '' : record.reason;
+    note.setAttribute('aria-label', '補充說明（選填）');
+    chips.replaceChildren(...REASON_CHIPS.map(label => {
+      const button = node('button', label);
+      button.type = 'button';
+      button.dataset.reasonChip = label;
+      button.setAttribute('aria-pressed', String(label === current));
+      button.addEventListener('click', () => {
+        if (record.reason === BLANK_LABEL || REASON_CHIPS.includes(record.reason)) {
+          note.value = label === '其他' ? '' : label;
+        }
+        writeReason(record, label, note.value);
+      });
+      return button;
+    }));
+    const saveBtn = node('button', '儲存理由', 'primary');
+    saveBtn.type = 'button';
+    saveBtn.addEventListener('click', () => {
+      const pressed = chips.querySelector('button[aria-pressed="true"]')?.textContent || current;
+      writeReason(record, pressed, note.value);
+    });
+    wrap.append(chips, note, saveBtn);
+    return wrap;
   }
 
   function renderReasonEditor() {
@@ -3269,22 +3365,19 @@ if (typeof module !== 'undefined') module.exports = Performance;
       return;
     }
     editor.hidden = false;
-    const current = blankLabel(record.method) === BLANK_LABEL && blankLabel(record.reason) === BLANK_LABEL
-      ? ''
-      : (REASON_CHIPS.includes(record.method) ? record.method :
-        (REASON_CHIPS.includes(record.reason) ? record.reason : (record.method !== BLANK_LABEL ? record.method : '')));
+    const current = selectedReasonChip(record);
     $('reasonChips').replaceChildren(...REASON_CHIPS.map(label => {
       const button = node('button', label);
       button.type = 'button';
-      button.setAttribute('aria-pressed', String(label === current || label === record.method || label === record.reason));
+      button.dataset.reasonChip = label;
+      button.setAttribute('aria-pressed', String(label === current));
       button.addEventListener('click', () => {
-        method = label;
         $('reasonEdit').value = record.reason === BLANK_LABEL || REASON_CHIPS.includes(record.reason)
           ? (label === '其他' ? '' : label)
           : record.reason;
         $('reasonChips').querySelectorAll('button').forEach(item =>
           item.setAttribute('aria-pressed', String(item.textContent === label)));
-        applyReasonEdit(label, $('reasonEdit').value);
+        writeReason(record, label, $('reasonEdit').value);
       });
       return button;
     }));
@@ -3294,23 +3387,7 @@ if (typeof module !== 'undefined') module.exports = Performance;
   }
 
   function applyReasonEdit(selectedMethod, note) {
-    const record = reasonTargetRecord();
-    if (!record || readOnly) return;
-    const chip = selectedMethod || method;
-    const text = String(note || '').trim();
-    record.method = blankLabel(chip || text);
-    record.reason = blankLabel(text || chip);
-    if (active()?.lastTrade?.id === record.id) active().lastTrade = record;
-    const stored = state.records.find(item => item.id === record.id);
-    if (stored) {
-      stored.method = record.method;
-      stored.reason = record.reason;
-    }
-    save();
-    showOrderFeedback(record.reason === BLANK_LABEL ? '理由仍是未填，可之後再補。' : `已更新理由：${record.method} · ${record.reason}`);
-    renderReasonEditor();
-    if (page === 'review') renderReview();
-    if (page === 'performance') renderPerformance();
+    writeReason(reasonTargetRecord(), selectedMethod || method, note);
   }
 
   function statusTag(el, text, isActive) {
@@ -3995,9 +4072,9 @@ if (typeof module !== 'undefined') module.exports = Performance;
       return;
     }
     const note = $('reason').value.trim();
-    // engine 要求 method ≤ 24 字且非空；未選常用標籤時寫「未填」，長文只放 reason。
-    const selected = blankLabel(method);
-    const reason = blankLabel(note || method);
+    // engine 要求 method ≤ 24 字且非空；下單時一律先寫「未填」，常用標籤改事後補選。
+    const selected = BLANK_LABEL;
+    const reason = blankLabel(note);
     const prepared = preparedPlan();
     if (direction) {
       const warning = [orderRisk(prepared.plan, direction).warning,
@@ -4006,6 +4083,7 @@ if (typeof module !== 'undefined') module.exports = Performance;
         record: recordBase('trade', reason, selected, prepared) };
       if (prepared.basePlan.auto && prepared.basePlan.costFloor) active().pending.basePlan = prepared.basePlan;
       active().lastTrade = null;
+      active().lastObserve = null;
       const sideLabel = direction > 0 ? '買' : '賣';
       const message = `已送出${sideLabel}單，下一根 K 棒開盤成交。圖上會在成交後標出進場價、停損與停利。` +
         (reason === BLANK_LABEL ? '理由可事後補填。' : '') +
@@ -4015,7 +4093,9 @@ if (typeof module !== 'undefined') module.exports = Performance;
       notice(message, Boolean(warning));
       showOrderFeedback(message, Boolean(warning));
     } else {
-      state.records.push(recordBase('observe', reason, '觀望', prepared));
+      const observeRecord = recordBase('observe', reason, '觀望', prepared);
+      state.records.push(observeRecord);
+      active().lastObserve = observeRecord;
       notice('已記錄觀望。');
       showOrderFeedback(reason === BLANK_LABEL ? '已記下觀望（理由未填，可之後再補）。' : '已記下觀望。');
     }
@@ -4690,6 +4770,7 @@ if (typeof module !== 'undefined') module.exports = Performance;
       if (!E.isFormal(r)) row.children[2].append(' · 試用');
       if (r.drawNumber > 1 || r.crossRevealed) row.children[0].append(r.crossRevealed ? ' · 其他商品已揭露' : ' · 重複');
       if (r.warmupRevealed) row.children[0].append(' · 曾在暖機圖出現');
+      if (!readOnly) row.children[3].append(reasonEditorBlock(r, true));
       return row;
     }) : [tableRow(['—', '—', '—', '尚無練習紀錄', '—', '—'])]));
   }
@@ -4945,6 +5026,7 @@ if (typeof module !== 'undefined') module.exports = Performance;
       if (r.ambiguous && row.alternate?.settled) {
         line.lastChild.append(node('p', `先停利對照 · 淨損益 ${reportValue(row.alternate.net)} ${row.currency}`, 'muted'));
       }
+      if (!readOnly) line.children[1].append(reasonEditorBlock(r, true));
       return line;
     });
     $('performanceTrades').replaceChildren(...(rows.length ? rows :
@@ -5057,6 +5139,7 @@ if (typeof module !== 'undefined') module.exports = Performance;
   document.querySelectorAll('[data-page]').forEach(button =>
     button.addEventListener('click', () => show(button.dataset.page)));
   $('draw').addEventListener('click', async () => {
+    if (document.body.dataset.busy === '1') return;
     document.body.dataset.busy = '1';
     try { await draw(); }
     finally { delete document.body.dataset.busy; }
