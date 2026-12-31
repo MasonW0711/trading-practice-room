@@ -282,6 +282,18 @@ test('末根開盤成交仍可收盤平倉，保留不同價格與時間', () =>
   assert.equal(X.snapshot(position).exitAt, (m + 1) * 60_000);
 });
 
+test('放棄回合可強制估值，不要求剛好鎖死在日限', () => {
+  const limits = { up: 11000, down: 9000 };
+  const position = entry('TX', 1, bar(m, 10000, 10000, 10000, 10000), atm([[10, 20]]),
+    { slippage: 0, fee: 0 }, limits);
+  const softClose = bar(m + 1, 9950, 9950, 9950, 9950);
+  for (const leg of position.legs) leg.pendingExit = 'manual';
+  for (const leg of position.alternate.legs) leg.pendingExit = 'manual';
+  assert.equal(X.markLocked(position, softClose, limits), false);
+  assert.equal(X.markLocked(position, softClose, limits, true), true);
+  assert.ok(X.snapshot(position).mark.net < 0);
+});
+
 test('TX 回合結束的日限鎖死作價保留兩情境、已實現結果與未成交口', () => {
   const limits = { up: 11000, down: 9000 };
   const plan = atm([[10, 4], [20, 20]]);

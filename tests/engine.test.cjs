@@ -119,6 +119,33 @@ test('舊版手動平倉用開盤價，收盤平倉用收盤價', () => {
   assert.equal(close.legs[0].exit.reason, 'close');
 });
 
+test('海外期貨帶 mark 的紀錄可通過 checkedRecord／readBackup', () => {
+  const mark = {
+    at: '2026-12-01T01:02:00.000Z', price: 96, quantity: 1,
+    gross: -80, net: -85, cost: 5, netR: -0.5,
+  };
+  const record = {
+    id: 'nq-mark', run: 'run', symbol: 'NQ', type: 'trade', method: '未填', reason: '未填',
+    time: '09:01', period: 1, market: {}, complete: false, direction: 1, entry: 100,
+    legs: [{ initialStop: 98, stop: 98, target: 104, exit: null }],
+    mark, riskBasis: { version: E.riskVersion, sampleDays: 2, median: 1, mode: 'manual', costFloor: 0 },
+  };
+  assert.equal(E.checkedRecord({ ...record, legacy: true }).mark.price, 96);
+  const backup = { version: E.backupVersion, settings: E.defaults(), records: [record], rounds: [] };
+  assert.equal(E.readBackup(JSON.stringify(backup), 'json').records[0].mark.net, -85);
+});
+
+test('舊版未平倉紀錄需標 complete:false 才能通過檢查', () => {
+  const open = {
+    id: 'legacy-open', run: 'run', symbol: 'TX', type: 'trade', method: '未填', reason: '未填',
+    time: '09:01', period: 1, market: {}, direction: 1, entry: 100, legacy: true,
+    legs: [{ initialStop: 95, stop: 95, target: 110, exit: null }],
+    riskBasis: { version: E.riskVersion, sampleDays: 0, median: null, mode: 'manual', costFloor: 0 },
+  };
+  assert.throws(() => E.checkedRecord(open), /成交紀錄/);
+  assert.equal(E.checkedRecord({ ...open, complete: false }).complete, false);
+});
+
 test('三口先手動平第一口後，第二口停利才觸發其餘保本', () => {
   const p = E.enter('NQ', 1, bar(1, 100, 100, 100, 100), plan([leg(2, 4), leg(3, 6), leg(4, 8)], true));
   E.flatten(p, bar(2, 101, 110, 90, 105), 'manual', 1);

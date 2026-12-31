@@ -767,7 +767,8 @@ const Engine = (() => {
         (leg.exit == null ? !requireExit : Object.hasOwn(exitLabels, leg.exit.reason) &&
           [leg.exit.price, leg.exit.points, leg.exit.money].every(Number.isFinite) &&
           time(leg.exit.time) && instant(leg.exit.at)));
-    const markValid = mark => mark == null || (localProduct(r.symbol) && instant(mark.at) &&
+    // 所有商品皆可帶 mark（含海外期貨放棄回合估值）；否則舊備份會整份讀取失敗。
+    const markValid = mark => mark == null || (instant(mark.at) &&
       [mark.price, mark.gross, mark.net, mark.cost, mark.netR].every(Number.isFinite) &&
       Number.isInteger(mark.quantity) && mark.quantity > 0 && mark.quantity <= r.legs?.length);
     if (r.type === 'trade' && (![1, -1].includes(r.direction) || !Number.isFinite(r.entry) ||
@@ -979,6 +980,7 @@ const Engine = (() => {
     riskVersions, stockCostRiskVersion, recordRiskVersion, preferredRiskVersion, backupVersion, csvText,
     accountKey, accountLabels, marketOf, isStock, productFor, unitOf, registerStocks, stockLimits,
     orderLevels, moveTicks, snapPrice, tickDistance, crossMarketReveal, mergeCSVSession, applyCostFloor, warmupExposure,
+    checkedRecord,
   };
 })();
 

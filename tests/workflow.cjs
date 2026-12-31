@@ -820,6 +820,21 @@ async function domDriver(random = .999, source = htmlSource, options = {}) {
   };
 }
 
+function seedTradeRecord(symbol, run = 'seed-active', extra = {}) {
+  const stock = E.isStock(symbol);
+  return {
+    id: 'seed-trade', run, symbol, type: 'trade', method: '未填', reason: '未填',
+    time: '09:01', period: 1, market: {},
+    decisionAt: '2026-12-01T01:01:00.000Z',
+    riskBasis: {
+      version: stock ? E.stockRiskVersion : E.riskVersion,
+      sampleDays: 3, median: 1, mode: 'manual', costFloor: 0,
+    },
+    limitsEstimated: false,
+    ...extra,
+  };
+}
+
 function seedActiveState(symbol, session, extra = {}) {
   const stockLike = /^\d{4,6}[A-Z]?$/.test(symbol);
   const settings = {
@@ -841,6 +856,7 @@ function seedActiveState(symbol, session, extra = {}) {
   const rounds = [{
     id: 'seed-active', symbol, day: session.day, section: session.section,
     drawNumber: 1, played: 1, trades: 0, ended: false, revision: 1,
+    crossRevealed: false, warmupRevealed: false,
   }];
   return {
     version: E.backupVersion, settings, records: extra.records || [], rounds, active, writer: 'tester',
@@ -1171,35 +1187,36 @@ async function liveWorkerReplayOnlyWorkflow() {
 async function incompleteTodayExcludedWorkflow() {
   const base = marketData['2330'][0];
   const settlement = Number(base.rows[0][1]);
-  // 截斷到 11:00 的不完整日 → 不應被抽到；完整日可抽。
   const cut = base.rows.filter(row => E.clock(row[0]) < '11:00');
   assert.ok(cut.length > 10);
-  const incomplete = {
+  // 最後一根停在 13:20 的歷史日仍應可抽（不再用最後一根時間判斷）。
+  const earlyClose = base.rows.filter(row => E.clock(row[0]) <= '13:20');
+  assert.ok(earlyClose.length > 10);
+  assert.ok(E.clock(earlyClose.at(-1)[0]) <= '13:20');
+  const limits = { up: settlement * 1.1, down: settlement * 0.9, settlement, source: 'Yahoo 日線估算' };
+  const morningToday = {
     ...base,
-    id: '1785-incomplete',
+    id: '1785-morning',
     day: '2099-06-15',
     source: 'Yahoo Finance 1785.TW',
-    dayTrade: null,
-    shortAllowed: null,
-    limits: { up: settlement * 1.1, down: settlement * 0.9, settlement, source: 'Yahoo 日線估算' },
+    dayTrade: null, shortAllowed: null, limits,
     estimated: ['limits', 'dayTrade', 'shortAllowed'],
-    rows: cut,
-    closeAuction: { available: false },
-    end: cut.at(-1)[0],
+    rows: cut, closeAuction: { available: false }, end: cut.at(-1)[0],
   };
-  const complete = {
+  const earlyHistory = {
     ...base,
-    id: '1785-complete',
+    id: '1785-early',
     day: '2099-06-14',
     source: 'Yahoo Finance 1785.TW',
-    dayTrade: null,
-    shortAllowed: null,
-    limits: { up: settlement * 1.1, down: settlement * 0.9, settlement, source: 'Yahoo 日線估算' },
+    dayTrade: null, shortAllowed: null, limits,
     estimated: ['limits', 'dayTrade', 'shortAllowed'],
+    rows: earlyClose, closeAuction: { available: false }, end: earlyClose.at(-1)[0],
   };
+  // 台北 2099-06-15 10:00 → 抓取當天且未到 13:30，應排除 morningToday。
   const d = await domDriver(.999, htmlSource, {
+    fixedNow: '2099-06-15T02:00:00.000Z',
     workerQuotes: {
-      1785: mockLiveQuote('1785', { label: '魚躍', sessions: [incomplete, complete] }),
+      1785: mockLiveQuote('1785', { label: '魚躍', sessions: [morningToday, earlyHistory] }),
     },
   });
   try {
@@ -1212,7 +1229,7 @@ async function incompleteTodayExcludedWorkflow() {
     const saved = JSON.parse(d.storage.get(E.storageKey));
     assert.equal(saved.rounds.at(-1).day, '2099-06-14');
     assert.deepEqual(d.errors, []);
-    console.log('早上載入／午後抽取：不完整日（未近 13:24）略過，改抽完整日。');
+    console.log('早上載入／午後抽取：抓取當日略過；13:20 歷史日仍可抽。');
   } finally {
     await d.close();
   }
@@ -1290,11 +1307,7 @@ async function loadFailSwitchKeepsRecordWorkflow() {
     { slippage: 0, feeDiscount: 0.6, minimumFee: 0 },
     session.limits);
   assert.ok(position);
-  position.record = {
-    id: 'seed-trade-fail', run: 'seed-active', symbol: '2330', type: 'trade', method: '未填', reason: '未填',
-    riskBasis: { version: E.stockRiskVersion, sampleDays: 3, median: 1, mode: 'manual', costFloor: 0 },
-    limitsEstimated: false,
-  };
+  position.record = seedTradeRecord('2330', 'seed-active', { id: 'seed-trade-fail' });
   const state = seedActiveState('2330', session, {
     settings: { capital: { TWD: 0, USD: 0, STOCK: 3000000 } },
   });
@@ -1341,11 +1354,7 @@ async function abandonValuesLossWorkflow() {
     { slippage: 0, feeDiscount: 0.6, minimumFee: 0 },
     { down: 90, up: 110 });
   assert.ok(position);
-  position.record = {
-    id: 'seed-trade', run: 'seed-active', symbol: '1785', type: 'trade', method: '未填', reason: '未填',
-    riskBasis: { version: E.stockRiskVersion, sampleDays: 3, median: 1, mode: 'manual', costFloor: 0 },
-    limitsEstimated: true,
-  };
+  position.record = seedTradeRecord('1785', 'seed-active', { limitsEstimated: true });
   const session = {
     id: '1785-abandon', day: '2026-12-02', section: '台股日盤', start: 30_000_000, end: 30_000_010,
     contract: '', source: 'Yahoo Finance 1785.TW',
@@ -1403,8 +1412,174 @@ async function abandonValuesLossWorkflow() {
 }
 
 async function morningLoadAfternoonDrawWorkflow() {
-  // 早上載入只到 11:00 的不完整日；午後抽取應略過它，改抽已完整的歷史日。
+  // 早上載入／抓取當日略過；13:20 歷史日仍可抽。
   await incompleteTodayExcludedWorkflow();
+}
+
+async function abandonFuturesValuesWorkflow(symbol) {
+  const session = marketData[symbol][0];
+  const entryBar = session.rows[0];
+  const lastBar = session.rows[Math.min(20, session.rows.length - 1)].slice();
+  // 製造相對進場價下跌／不利，方便驗證估值虧損。
+  const entryPx = Number(entryBar[1]);
+  lastBar[1] = entryPx * 0.99;
+  lastBar[2] = entryPx * 0.99;
+  lastBar[3] = entryPx * 0.98;
+  lastBar[4] = entryPx * 0.985;
+  const product = E.products[symbol];
+  const limits = session.limits || null;
+  const position = X.enter(symbol, product, 1, entryBar,
+    { unit: 'points', be: false, legs: [{ stop: 20, target: 40 }] },
+    symbol === 'TX' ? { slippage: 0, fee: 0 } : { slippage: 0, fee: 0 },
+    limits);
+  assert.ok(position, `${symbol} 進場失敗`);
+  position.record = seedTradeRecord(symbol);
+  const state = seedActiveState(symbol, session, {
+    settings: {
+      capital: { TWD: 3000000, USD: 100000, STOCK: 3000000 },
+      start: symbol === 'TX' ? 'day' : 'us',
+      atm: E.defaultATM(symbol),
+      atmBook: { [symbol]: E.defaultATM(symbol) },
+    },
+  });
+  state.active.index = Math.min(20, session.rows.length - 1);
+  state.active.cursor = lastBar[0];
+  state.active.lastBar = lastBar;
+  state.active.lastDay = session.day;
+  state.active.lastLimits = limits;
+  state.active.position = position;
+  state.rounds[0].trades = 1;
+  const failName = `${symbol}.json.gz`;
+  const d = await domDriver(.999, htmlSource, {
+    storage: { [E.storageKey]: JSON.stringify(state) },
+    failFiles: [failName],
+  });
+  try {
+    assert.match(await d.text('#runStatus'), /讀取失敗|待結束/);
+    assert.equal(await d.disabled('#finish'), false);
+    await d.click('#finish');
+    assert.match(await d.text('#notice'), /未平倉已按最後可得價估值|已結束本回合/);
+    let saved = JSON.parse(d.storage.get(E.storageKey));
+    const trades = saved.records.filter(item => item.type === 'trade' && item.symbol === symbol);
+    assert.equal(trades.length, 1);
+    assert.ok(trades[0].mark, `${symbol} 應有強制估值`);
+    assert.ok(trades[0].mark.net < 0);
+    assert.equal(trades[0].drawNumber, 1);
+    assert.equal(typeof trades[0].crossRevealed, 'boolean');
+    assert.equal(typeof trades[0].warmupRevealed, 'boolean');
+    const backup = E.readBackup(JSON.stringify({
+      version: E.backupVersion, settings: saved.settings, records: saved.records, rounds: saved.rounds,
+    }), 'json');
+    assert.equal(backup.records.length, saved.records.length);
+    const accountKey = E.accountKey(product);
+    const report = build(saved.records, saved.settings.capital);
+    assert.ok(report.accounts[accountKey].balance < report.accounts[accountKey].capital);
+    await d.reload();
+    saved = JSON.parse(d.storage.get(E.storageKey));
+    assert.equal(saved.records.filter(item => item.symbol === symbol && item.mark).length, 1);
+    assert.doesNotMatch(await d.text('#notice'), /原回合行情已更新/);
+    assert.deepEqual(d.errors, []);
+    console.log(`${symbol}：讀取失敗結束後估值入帳，重整後紀錄仍在且可 readBackup。`);
+  } finally {
+    await d.close();
+  }
+}
+
+async function raisedStopSurvivesPartialFlattenWorkflow() {
+  const session = marketData.NQ[0];
+  const entryBar = session.rows[0];
+  const product = E.products.NQ;
+  const position = X.enter('NQ', product, 1, entryBar,
+    { unit: 'points', be: true, legs: [{ stop: 2, target: 4 }, { stop: 3, target: 6 }, { stop: 4, target: 8 }] },
+    { slippage: 0, fee: 0 });
+  assert.ok(position);
+  // 自製兩根續航 K 棒：先停利一口並保本，再在高位拉高停損後平一口。
+  const tick = product.tick;
+  const hit = [entryBar[0] + 1, position.entry, position.legs[0].target + tick,
+    position.entry + tick, position.legs[0].target + tick, 1000];
+  X.advance(position, hit);
+  assert.equal(position.legs[0].exit?.reason, 'target');
+  assert.ok(position.legs.filter(leg => !leg.exit).length >= 2);
+  const raised = position.entry + 2 * tick;
+  for (const branch of [position, position.alternate]) {
+    for (const leg of branch.legs) {
+      if (leg.exit) continue;
+      leg.stop = raised;
+      leg.target = position.entry + 100;
+      leg.pendingExit = null;
+    }
+  }
+  const hold = [entryBar[0] + 2, raised + tick, raised + 3 * tick, raised + tick, raised + 2 * tick, 1000];
+  const tail = [entryBar[0] + 3, raised + tick, raised + 2 * tick, raised + tick, raised + tick, 1000];
+  const customSession = {
+    ...session,
+    id: 'nq-be-test',
+    rows: [entryBar, hit, hold, tail],
+    start: entryBar[0],
+    end: tail[0],
+  };
+  position.record = seedTradeRecord('NQ');
+  const state = seedActiveState('NQ', customSession, {
+    settings: {
+      capital: { TWD: 3000000, USD: 100000, STOCK: 0 },
+      start: 'us', atm: { ...E.defaultATM('NQ'), be: true, auto: false,
+        legs: [{ stop: 2, target: 4 }, { stop: 3, target: 6 }, { stop: 4, target: 8 }] },
+      atmBook: {},
+    },
+  });
+  state.settings.atmBook.NQ = state.settings.atm;
+  state.active.index = 1;
+  state.active.cursor = hit[0];
+  state.active.lastBar = hit.slice();
+  state.active.lastDay = customSession.day;
+  state.active.position = position;
+  state.rounds[0].trades = 1;
+  // 用 custom CSV 槽覆寫 NQ 行情，避免載入真實大波段。
+  const d = await domDriver(.999, htmlSource, {
+    storage: {
+      [E.storageKey]: JSON.stringify(state),
+      'manual-futures-practice.csv.v1': JSON.stringify({ NQ: [customSession] }),
+    },
+  });
+  try {
+    assert.match(await d.text('#orderState'), /持多單/);
+    assert.equal(await d.hidden('#flattenOne'), false);
+    await d.click('#flattenOne');
+    assert.match(await d.text('#orderState'), /平倉待成交/);
+    await d.click('#orderNext');
+    const saved = JSON.parse(d.storage.get(E.storageKey));
+    const pos = saved.active?.position;
+    assert.ok(pos, `應仍有持倉；orderState=${await d.text('#orderState')} notice=${await d.text('#notice')}`);
+    const openStops = pos.legs.filter(leg => !leg.exit).map(leg => leg.stop);
+    assert.ok(openStops.length >= 1, '應仍有未平倉口');
+    assert.ok(openStops.every(stop => stop === raised), '拉高後的停損不應被改回進場價');
+    assert.deepEqual(d.errors, []);
+    console.log('三口停利一口後拉高停損，再平一口：停損維持拉高值。');
+  } finally {
+    await d.close();
+  }
+}
+
+async function endedRoundReloadQuietWorkflow() {
+  const session = marketData.NQ[0];
+  const state = seedActiveState('NQ', session, {
+    settings: { start: 'us', capital: { TWD: 0, USD: 100000, STOCK: 0 } },
+  });
+  state.active.ended = true;
+  state.rounds[0].ended = true;
+  state.rounds[0].early = false;
+  const d = await domDriver(.999, htmlSource, {
+    storage: { [E.storageKey]: JSON.stringify(state) },
+  });
+  try {
+    assert.doesNotMatch(await d.text('#notice'), /原回合行情已更新|沒有可用行情/);
+    assert.deepEqual(d.errors, []);
+    const saved = JSON.parse(d.storage.get(E.storageKey));
+    assert.equal(saved.active?.ended, true);
+    console.log('回合結束後重新整理：不出現錯誤警告。');
+  } finally {
+    await d.close();
+  }
 }
 
 async function liveWorkerDrawRaceWorkflow() {
@@ -1646,6 +1821,10 @@ async function browserDriver() {
       morningAfternoon: morningLoadAfternoonDrawWorkflow,
       loadFailSwitch: loadFailSwitchKeepsRecordWorkflow,
       abandonValue: abandonValuesLossWorkflow,
+      abandonNQ: () => abandonFuturesValuesWorkflow('NQ'),
+      abandonTX: () => abandonFuturesValuesWorkflow('TX'),
+      raisedStop: raisedStopSurvivesPartialFlattenWorkflow,
+      endedReload: endedRoundReloadQuietWorkflow,
       order: freshOrderFeedbackWorkflow,
     }[only];
     if (!selected) throw new Error('未知 WORKFLOW_ONLY=' + only);
@@ -1669,6 +1848,10 @@ async function browserDriver() {
     await morningLoadAfternoonDrawWorkflow();
     await loadFailSwitchKeepsRecordWorkflow();
     await abandonValuesLossWorkflow();
+    await abandonFuturesValuesWorkflow('NQ');
+    await abandonFuturesValuesWorkflow('TX');
+    await raisedStopSurvivesPartialFlattenWorkflow();
+    await endedRoundReloadQuietWorkflow();
     await liveWorkerDrawRaceWorkflow();
 
     await loadFailureKeepsActiveWorkflow();

@@ -563,7 +563,7 @@ const Execution = (() => {
     };
   }
 
-  function markLocked(position, row, limits) {
+  function markLocked(position, row, limits, force = false) {
     const { product } = position;
     const stock = product.kind === 'stock';
     if (stock) limits = stockLimits(limits, product);
@@ -578,7 +578,8 @@ const Execution = (() => {
     for (const branch of [position, position.alternate]) {
       const open = branch.legs.filter(leg => !leg.exit);
       const pending = open.length > 0 && open.every(leg => leg.pendingExit);
-      const canMark = pending && Number.isFinite(price) && (atLimit || !limits || stock);
+      // force：放棄回合時強制估值，不要求剛好鎖死在日限。
+      const canMark = pending && Number.isFinite(price) && (force || atLimit || !limits || stock);
       branch.mark = canMark ? lockedValuation(position, branch.legs, price, at) : null;
       if (branch.mark && row[6] === 'auction') branch.mark.precision = 'auction';
       if (branch.mark && branch.excursionBasis === tradeGross) {
